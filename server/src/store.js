@@ -33,6 +33,7 @@ const runSchema = new Schema(
       elapsedMs: Number,
       rowsPerSec: Number,
     },
+    benchByWorkers: Schema.Types.Mixed,
     config: Schema.Types.Mixed,
     createdAt: { type: Date, default: Date.now },
   },
@@ -305,6 +306,12 @@ export async function runAll({ workers = DEFAULT_WORKERS } = {}) {
       return siteA.localeCompare(siteB) || a.cellId.localeCompare(b.cellId);
     });
 
+    const prevRun = await RunModel.findOne().sort({ createdAt: -1 }).lean();
+    const benchByWorkers = {
+      ...(prevRun?.benchByWorkers || {}),
+      [String(pipeline.workers)]: Math.round(pipeline.rowsPerSec),
+    };
+
     const runId = new mongoose.Types.ObjectId();
 
     const runPayload = {
@@ -325,6 +332,7 @@ export async function runAll({ workers = DEFAULT_WORKERS } = {}) {
         elapsedMs: Number(pipeline.elapsedMs.toFixed(2)),
         rowsPerSec: Math.round(pipeline.rowsPerSec),
       },
+      benchByWorkers,
       config: getConfigSnapshot(),
       createdAt: new Date(),
     };

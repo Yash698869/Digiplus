@@ -12,4 +12,14 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom'],
+          chartjs: ['chart.js', 'react-chartjs-2'],
+        },
+      },
+    },
+  },
 });

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -132,6 +133,17 @@ app.use((err, _req, res, _next) => {
   console.error(err);
   res.status(err.statusCode || 500).json({ error: err.message || 'Internal Server Error' });
 });
+
+// Serve production Vite build when present
+const clientDistDir = path.resolve(__dirname, '../../client/dist');
+const clientIndexHtml = path.join(clientDistDir, 'index.html');
+if (fs.existsSync(clientIndexHtml)) {
+  app.use(express.static(clientDistDir));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    res.sendFile(clientIndexHtml);
+  });
+}
 
 async function start() {
   if (!MONGO_URI) {
