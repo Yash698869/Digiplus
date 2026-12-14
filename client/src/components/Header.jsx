@@ -1,16 +1,16 @@
 export default function Header({ workers, onWorkersChange, onRerun, running, runNotice }) {
   return (
-    <header className="top-header">
-      <div className="header-title-group">
-        <h1>Telecom RAN KPI Console</h1>
-        <div className="feed-window">Feed window: 2026-12-07 00:00 to 2026-12-09 00:00 UTC</div>
+    <header className="top-bar">
+      <div className="top-bar-left">
+        <h1 className="product-name">Night-shift RAN handover</h1>
+        <span className="feed-window">2026-12-07 00:00 to 2026-12-09 00:00 UTC</span>
       </div>
 
-      <div className="header-controls">
-        <label className="control-label">
+      <div className="top-bar-controls">
+        <label className="control-field">
           Workers
           <select
-            className="select-input"
+            className="select-plain tabular"
             value={workers}
             onChange={(e) => onWorkersChange(Number(e.target.value))}
             disabled={running}
@@ -21,17 +21,12 @@ export default function Header({ workers, onWorkersChange, onRerun, running, run
           </select>
         </label>
 
-        <button className="btn btn-primary" onClick={onRerun} disabled={running}>
-          {running && <span className="spinner" />}
-          {running ? 'Running...' : 'Re-run'}
+        <button type="button" className="btn-plain" onClick={onRerun} disabled={running}>
+          {running ? 'Running' : 'Re-run'}
         </button>
       </div>
 
-      {runNotice && (
-        <div className="banner-warn" style={{ width: '100%' }}>
-          {runNotice}
-        </div>
-      )}
+      {runNotice && <div className="notice-bar">{runNotice}</div>}
     </header>
   );
 }

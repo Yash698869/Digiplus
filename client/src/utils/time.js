@@ -4,12 +4,12 @@ export const TOTAL_SLOTS = 576;
 export const IST_OFFSET_MS = 330 * 60 * 1000;
 
 export const GRID_STATUS_META = [
-  { code: 0, key: 'up', label: 'Up', color: '#22c55e', rgb: [34, 197, 94] },
-  { code: 1, key: 'down', label: 'Down (Unplanned)', color: '#ef4444', rgb: [239, 68, 68] },
-  { code: 2, key: 'missing', label: 'Missing', color: '#475569', rgb: [71, 85, 105] },
-  { code: 3, key: 'decommissioned', label: 'Decommissioned', color: '#1e293b', rgb: [30, 41, 59] },
-  { code: 4, key: 'sleeping', label: 'Sleeping Suspect', color: '#a855f7', rgb: [168, 85, 247] },
-  { code: 5, key: 'planned_down', label: 'Planned Down', color: '#f59e0b', rgb: [245, 158, 11] },
+  { code: 0, key: 'up', label: 'Healthy', color: '#DCE8E3', rgb: [220, 232, 227] },
+  { code: 1, key: 'down', label: 'Down, unplanned', color: '#C0392B', rgb: [192, 57, 43] },
+  { code: 5, key: 'planned_down', label: 'Down, planned', color: '#51606B', rgb: [81, 96, 107] },
+  { code: 2, key: 'missing', label: 'Missing', color: '#9AA6AC', rgb: [154, 166, 172] },
+  { code: 3, key: 'decommissioned', label: 'Decommissioned', color: '#F3F5F4', rgb: [243, 245, 244] },
+  { code: 4, key: 'sleeping', label: 'Sleeping suspect', color: '#5B4B9A', rgb: [91, 75, 154] },
 ];
 
 export function formatMs(ms, tz = 'UTC') {

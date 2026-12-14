@@ -1,50 +1,49 @@
 import { useMemo } from 'react';
-import {
-  BarElement,
-  CategoryScale,
-  Chart as ChartJS,
-  Legend,
-  LinearScale,
-  LineElement,
-  PointElement,
-  Tooltip,
-} from 'chart.js';
-import { Chart } from 'react-chartjs-2';
+import { Line } from 'react-chartjs-2';
 import { formatIso } from '../utils/time.js';
 
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  PointElement,
-  LineElement,
-  Tooltip,
-  Legend,
-);
-
-const day2MarkerPlugin = {
-  id: 'day2Marker',
+const day2AndLabelsPlugin = {
+  id: 'day2AndDirectLabels',
   afterDatasetsDraw(chart, _args, pluginOptions) {
     const markerIdx = pluginOptions?.markerIdx;
-    if (markerIdx === undefined || markerIdx === null) return;
     const xScale = chart.scales.x;
     const yScale = chart.scales.y;
+    const y1Scale = chart.scales.y1;
     if (!xScale || !yScale) return;
 
-    const x = xScale.getPixelForValue(markerIdx);
     const { ctx } = chart;
     ctx.save();
-    ctx.beginPath();
-    ctx.setLineDash([5, 4]);
-    ctx.strokeStyle = '#f59e0b';
-    ctx.lineWidth = 1.5;
-    ctx.moveTo(x, yScale.top);
-    ctx.lineTo(x, yScale.bottom);
-    ctx.stroke();
 
-    ctx.fillStyle = '#fde68a';
-    ctx.font = '11px ui-monospace, monospace';
-    ctx.fillText('Day 2 (slot 288)', x + 5, yScale.top + 12);
+    if (markerIdx !== undefined && markerIdx !== null) {
+      const x = xScale.getPixelForValue(markerIdx);
+      ctx.beginPath();
+      ctx.strokeStyle = '#D5DADC';
+      ctx.lineWidth = 1;
+      ctx.moveTo(x, yScale.top);
+      ctx.lineTo(x, yScale.bottom);
+      ctx.stroke();
+
+      ctx.fillStyle = '#5E6B73';
+      ctx.font = '12px "Atkinson Hyperlegible Next", sans-serif';
+      ctx.fillText('Day 2 begins', x + 6, yScale.top + 14);
+    }
+
+    // Direct line labels (no legend box)
+    const meta0 = chart.getDatasetMeta(0);
+    const meta1 = chart.getDatasetMeta(1);
+    const pt0 = meta0?.data?.[14];
+    const pt1 = meta1?.data?.[30];
+
+    ctx.font = '600 12px "Atkinson Hyperlegible Next", sans-serif';
+    if (pt0) {
+      ctx.fillStyle = '#16232B';
+      ctx.fillText('Traffic (GB)', pt0.x + 8, Math.max(yScale.top + 14, pt0.y - 10));
+    }
+    if (pt1 && y1Scale) {
+      ctx.fillStyle = '#51606B';
+      ctx.fillText('Mean PRB (%)', pt1.x - 36, Math.min(y1Scale.bottom - 10, pt1.y + 24));
+    }
+
     ctx.restore();
   },
 };
@@ -55,26 +54,28 @@ export default function HourlyChart({ hourly, tz }) {
       labels: hourly.map((h) => formatIso(h.ts, tz).slice(5, 16)),
       datasets: [
         {
-          type: 'bar',
-          label: 'Volume (GB)',
+          label: 'Traffic (GB per hour)',
           data: hourly.map((h) => Number(h.gb.toFixed(2))),
-          backgroundColor: 'rgba(56, 189, 248, 0.55)',
-          borderColor: '#38bdf8',
-          borderWidth: 1,
+          borderColor: '#16232B',
+          backgroundColor: 'rgba(22, 35, 43, 0.08)',
+          borderWidth: 2,
+          pointRadius: 0,
+          pointHoverRadius: 3,
+          fill: true,
+          tension: 0.2,
           yAxisID: 'y',
-          order: 2,
         },
         {
-          type: 'line',
           label: 'Mean PRB (%)',
           data: hourly.map((h) => (h.meanPrb !== null ? Number(h.meanPrb.toFixed(2)) : null)),
-          borderColor: '#a855f7',
-          backgroundColor: '#a855f7',
-          borderWidth: 2,
-          pointRadius: 2,
-          tension: 0.25,
+          borderColor: '#51606B',
+          borderWidth: 1.4,
+          borderDash: [4, 3],
+          pointRadius: 0,
+          pointHoverRadius: 3,
+          fill: false,
+          tension: 0.2,
           yAxisID: 'y1',
-          order: 1,
         },
       ],
     }),
@@ -85,31 +86,55 @@ export default function HourlyChart({ hourly, tz }) {
     () => ({
       responsive: true,
       maintainAspectRatio: false,
+      animation: false,
       interaction: { mode: 'index', intersect: false },
       plugins: {
-        legend: {
-          labels: { color: '#e6edf7', boxWidth: 12 },
-        },
-        day2Marker: { markerIdx: 24 },
+        legend: { display: false },
+        day2AndDirectLabels: { markerIdx: 24 },
       },
       scales: {
         x: {
-          ticks: { color: '#93a4bf', maxRotation: 45, autoSkip: true, maxTicksLimit: 12 },
-          grid: { color: 'rgba(38, 50, 74, 0.45)' },
+          ticks: {
+            color: '#5E6B73',
+            font: { family: '"Atkinson Hyperlegible Next", sans-serif', size: 12 },
+            maxRotation: 0,
+            autoSkip: true,
+            maxTicksLimit: 8,
+          },
+          grid: { display: false },
+          border: { color: '#D5DADC' },
         },
         y: {
           position: 'left',
-          title: { display: true, text: 'GB / hour', color: '#93a4bf' },
-          ticks: { color: '#93a4bf' },
-          grid: { color: 'rgba(38, 50, 74, 0.45)' },
+          title: {
+            display: true,
+            text: 'Traffic (GB per hour)',
+            color: '#16232B',
+            font: { family: '"Atkinson Hyperlegible Next", sans-serif', size: 12 },
+          },
+          ticks: {
+            color: '#5E6B73',
+            font: { family: '"Atkinson Hyperlegible Next", sans-serif', size: 12 },
+          },
+          grid: { color: '#E4E8E9' },
+          border: { color: '#D5DADC' },
         },
         y1: {
           position: 'right',
           min: 0,
           max: 100,
-          title: { display: true, text: 'Mean PRB (%)', color: '#93a4bf' },
-          ticks: { color: '#93a4bf' },
+          title: {
+            display: true,
+            text: 'Mean PRB utilization (%)',
+            color: '#51606B',
+            font: { family: '"Atkinson Hyperlegible Next", sans-serif', size: 12 },
+          },
+          ticks: {
+            color: '#5E6B73',
+            font: { family: '"Atkinson Hyperlegible Next", sans-serif', size: 12 },
+          },
           grid: { drawOnChartArea: false },
+          border: { color: '#D5DADC' },
         },
       },
     }),
@@ -118,7 +143,7 @@ export default function HourlyChart({ hourly, tz }) {
 
   return (
     <div className="chart-box">
-      <Chart type="bar" data={data} options={options} plugins={[day2MarkerPlugin]} />
+      <Line data={data} options={options} plugins={[day2AndLabelsPlugin]} />
     </div>
   );
 }

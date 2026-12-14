@@ -9,20 +9,14 @@ import {
   triggerRun,
 } from './api.js';
 import Header from './components/Header.jsx';
-import KpiTiles from './components/KpiTiles.jsx';
+import HandoverSection from './components/HandoverSection.jsx';
+import NetworkMapSection from './components/NetworkMapSection.jsx';
+import TrafficSection from './components/TrafficSection.jsx';
+import IncidentsSection from './components/IncidentsSection.jsx';
+import SleepingSection from './components/SleepingSection.jsx';
 import LoadingSkeleton from './components/LoadingSkeleton.jsx';
-import IncidentsTab from './components/IncidentsTab.jsx';
-import NetworkMapTab from './components/NetworkMapTab.jsx';
-import SleepingCellsTab from './components/SleepingCellsTab.jsx';
-
-const TABS = [
-  { id: 'incidents', label: 'Incidents' },
-  { id: 'network', label: 'Network map' },
-  { id: 'sleeping', label: 'Sleeping cells' },
-];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('incidents');
   const [workers, setWorkers] = useState(4);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -57,7 +51,7 @@ export default function App() {
   useEffect(() => {
     setLoading(true);
     loadAll()
-      .catch((err) => setError(err.message || 'Failed to load KPI console data'))
+      .catch(() => setError('The server is not reachable. Start it with npm start, then reload.'))
       .finally(() => setLoading(false));
   }, [loadAll]);
 
@@ -69,9 +63,9 @@ export default function App() {
       await loadAll();
     } catch (err) {
       if (err.status === 409) {
-        setRunNotice('Another pipeline run is already in progress (HTTP 409). Please wait and try again.');
+        setRunNotice('Another pipeline run is already in progress. Wait for it to finish, then try again.');
       } else {
-        setError(err.message || 'Pipeline re-run failed');
+        setError('The server is not reachable. Start it with npm start, then reload.');
       }
     } finally {
       setRunning(false);
@@ -79,7 +73,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="page-shell">
       <Header
         workers={workers}
         onWorkersChange={setWorkers}
@@ -89,19 +83,21 @@ export default function App() {
       />
 
       {error && (
-        <div className="banner-error">
+        <div className="error-bar" role="alert">
           <span>{error}</span>
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn-subtle"
             onClick={() => {
               setLoading(true);
               loadAll()
-                .catch((err) => setError(err.message || 'Retry failed'))
+                .catch(() =>
+                  setError('The server is not reachable. Start it with npm start, then reload.'),
+                )
                 .finally(() => setLoading(false));
             }}
           >
-            Retry
+            Reload
           </button>
         </div>
       )}
@@ -109,28 +105,13 @@ export default function App() {
       {loading ? (
         <LoadingSkeleton />
       ) : (
-        <>
-          <KpiTiles summary={summary} suspects={suspects} />
-
-          <nav className="tab-bar" aria-label="Console Views">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className={`tab-btn ${activeTab === t.id ? 'active' : ''}`}
-                onClick={() => setActiveTab(t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
-          </nav>
-
-          {activeTab === 'incidents' && (
-            <IncidentsTab hourly={hourly} incidents={incidents} cells={cells} grid={grid} />
-          )}
-          {activeTab === 'network' && <NetworkMapTab cells={cells} grid={grid} />}
-          {activeTab === 'sleeping' && <SleepingCellsTab suspects={suspects} />}
-        </>
+        <main>
+          <HandoverSection summary={summary} suspects={suspects} />
+          <NetworkMapSection cells={cells} grid={grid} />
+          <TrafficSection hourly={hourly} />
+          <IncidentsSection incidents={incidents} cells={cells} grid={grid} />
+          <SleepingSection suspects={suspects} />
+        </main>
       )}
     </div>
   );
