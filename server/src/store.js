@@ -7,7 +7,7 @@ import {
   INTERVAL_MS,
   SLOTS_PER_DAY,
   TOTAL_SLOTS,
-  getConfigSnapshot,
+  getRuntimeConfig,
 } from './pipeline/config.js';
 import { runPipeline } from './pipeline/index.js';
 import { detectIncidents } from './detect/incidents.js';
@@ -149,7 +149,7 @@ export function isRunInProgress() {
   return activeRun;
 }
 
-function buildHourlyRows(orderedCells, runId) {
+function buildHourlyRows(orderedCells, runId, gbBytes = 1e9) {
   const totalHours = TOTAL_SLOTS / 12;
   const rows = [];
 
@@ -176,7 +176,7 @@ function buildHourlyRows(orderedCells, runId) {
       runId,
       hourIndex: h,
       ts: new Date(EPOCH_START_MS + slotStart * INTERVAL_MS).toISOString(),
-      gb: bytesSum / 1e9,
+      gb: bytesSum / gbBytes,
       meanPrb: prbCount > 0 ? prbSum / prbCount : null,
     });
   }
@@ -287,7 +287,7 @@ function buildGridAndSeries(orderedCells, incidents, suspects, runId) {
   };
 }
 
-export async function runAll({ workers = DEFAULT_WORKERS } = {}) {
+export async function runAll({ workers = DEFAULT_WORKERS, config: configOverrides = {} } = {}) {
   if (activeRun) {
     const err = new Error('An ingest/detection run is already in progress');
     err.statusCode = 409;
@@ -296,9 +296,10 @@ export async function runAll({ workers = DEFAULT_WORKERS } = {}) {
 
   activeRun = true;
   try {
-    const pipeline = await runPipeline({ workers });
-    const incResult = await detectIncidents(pipeline.cells);
-    const sleepResult = await detectSleepingCells(pipeline.cells, incResult.incidents);
+    const cfg = getRuntimeConfig(configOverrides);
+    const pipeline = await runPipeline({ workers, config: cfg });
+    const incResult = await detectIncidents(pipeline.cells, { config: cfg });
+    const sleepResult = await detectSleepingCells(pipeline.cells, incResult.incidents, { config: cfg });
 
     const orderedCells = [...pipeline.cells.values()].sort((a, b) => {
       const siteA = a.meta?.site_id || '';
@@ -317,7 +318,7 @@ export async function runAll({ workers = DEFAULT_WORKERS } = {}) {
     const runPayload = {
       _id: runId,
       A1: pipeline.cleanReadingCount,
-      A2: pipeline.totalBytes / 1e9,
+      A2: pipeline.totalBytes / cfg.GB_BYTES,
       A3: incResult.a3,
       A4: pipeline.prbMean,
       A5: sleepResult.suspects.length,
@@ -333,11 +334,11 @@ export async function runAll({ workers = DEFAULT_WORKERS } = {}) {
         rowsPerSec: Math.round(pipeline.rowsPerSec),
       },
       benchByWorkers,
-      config: getConfigSnapshot(),
+      config: cfg,
       createdAt: new Date(),
     };
 
-    const hourlyDocs = buildHourlyRows(orderedCells, runId);
+    const hourlyDocs = buildHourlyRows(orderedCells, runId, cfg.GB_BYTES);
     const incidentDocs = incResult.incidents.map((inc) => ({ ...inc, runId }));
     const suspectDocs = sleepResult.suspects.map((sup) => ({ ...sup, runId }));
     const { gridDoc, cellDocs, seriesDocs } = buildGridAndSeries(

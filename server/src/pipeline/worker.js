@@ -2,15 +2,19 @@ import { parentPort, workerData } from 'node:worker_threads';
 import {
   CELL_STATUS,
   DEFAULT_PRB_SCALE,
-  DOWN_AVAIL_MAX_SEC,
+  DEFAULT_RULES,
   EPOCH_START_MS,
   INTERVAL_MS,
   TOTAL_SLOTS,
   VALID_AVAIL_MAX,
   VALID_AVAIL_MIN,
-  VENDOR_PRB_SCALE,
-  WATERMARK_MS,
 } from './config.js';
+
+const rules = workerData.rules || DEFAULT_RULES;
+const WATERMARK_MS = rules.WATERMARK_MS ?? rules.WATERMARK_MIN * 60 * 1000;
+const VENDOR_PRB_SCALE = rules.VENDOR_PRB_SCALE || DEFAULT_RULES.VENDOR_PRB_SCALE;
+const DOWN_AVAIL_MAX_SEC = rules.DOWN_AVAIL_MAX_SEC ?? DEFAULT_RULES.DOWN_AVAIL_MAX_SEC;
+const DEDUP_KEEP = rules.DEDUP_KEEP || DEFAULT_RULES.DEDUP_KEEP;
 
 const cellVendorMap = new Map(workerData.cellVendors);
 const tsCache = new Map();
@@ -170,11 +174,17 @@ function processLine(line) {
     }
   }
 
-  // R1: Deduplicate by (cell_id, ts), keeping highest ingest_seq
+  // R1: Deduplicate by (cell_id, ts) according to DEDUP_KEEP rule
   const existing = cell.pending.get(slot);
   if (existing) {
     cell.duplicatesDropped += 1;
-    if (ingestSeq > existing.ingestSeq) {
+    let shouldReplace = false;
+    if (DEDUP_KEEP === 'highest_seq') shouldReplace = ingestSeq > existing.ingestSeq;
+    else if (DEDUP_KEEP === 'lowest_seq') shouldReplace = ingestSeq < existing.ingestSeq;
+    else if (DEDUP_KEEP === 'last') shouldReplace = true;
+    else if (DEDUP_KEEP === 'first') shouldReplace = false;
+
+    if (shouldReplace) {
       existing.ingestSeq = ingestSeq;
       existing.dlBytes = dlBytes;
       existing.prbScaled = prbScaled;

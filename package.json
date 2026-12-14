@@ -20,6 +20,8 @@
     "audit": "npm run audit -w server",
     "bench": "npm run bench -w server",
     "compare": "node scripts/compare.js",
-    "detect": "npm run detect -w server"
+    "detect": "npm run detect -w server",
+    "answers": "node server/scripts/answers.js",
+    "diff-baseline": "node scripts/diff-baseline.js"
   }
 }

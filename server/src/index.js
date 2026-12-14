@@ -21,7 +21,8 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+const ROOT_ENV_PATH = path.resolve(__dirname, '../../.env');
+dotenv.config({ path: ROOT_ENV_PATH });
 dotenv.config();
 
 const app = express();
@@ -137,12 +138,18 @@ app.post('/api/run', async (req, res, next) => {
     return res.status(409).json({ error: 'Pipeline run already in progress' });
   }
   try {
+    // Re-read .env on re-run so env overrides edited on disk apply immediately
+    if (fs.existsSync(ROOT_ENV_PATH)) {
+      dotenv.config({ path: ROOT_ENV_PATH, override: true });
+    }
     const rawWorkers = Number(req.body?.workers);
     const workers =
       Number.isInteger(rawWorkers) && rawWorkers >= 1 && rawWorkers <= 16
         ? rawWorkers
         : DEFAULT_WORKERS;
-    const summary = await runAll({ workers });
+    const configOverrides =
+      req.body?.config && typeof req.body.config === 'object' ? req.body.config : {};
+    const summary = await runAll({ workers, config: configOverrides });
     res.json(summary);
   } catch (err) {
     if (err.statusCode === 409) {

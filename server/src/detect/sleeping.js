@@ -1,21 +1,12 @@
 import fs from 'node:fs/promises';
 import {
-  BUSY_FRACTION,
   CELL_STATUS,
   EPOCH_START_MS,
-  FULL_AVAIL_SEC,
   INTERVAL_MS,
   SLEEPING_JSON_PATH,
-  SLEEP_MAX_CALL_ATTEMPTS,
-  SLEEP_MAX_DAY1_OVERLAP_FRAC,
-  SLEEP_MAX_MISSING_PER_DAY,
-  SLEEP_MAX_RRC,
-  SLEEP_MIN_AVAIL_300_RATIO,
-  SLEEP_MIN_BASELINE_VOL,
-  SLEEP_MIN_RUN_INTERVALS,
-  SLEEP_RATIO,
   SLOTS_PER_DAY,
   TOTAL_SLOTS,
+  getRuntimeConfig,
 } from '../pipeline/config.js';
 
 function median(values) {
@@ -27,7 +18,7 @@ function median(values) {
     : sorted[mid];
 }
 
-function computeNetworkBusyMask(cells) {
+function computeNetworkBusyMask(cells, busyFraction) {
   const netMedian = new Float64Array(TOTAL_SLOTS);
   for (let s = 0; s < TOTAL_SLOTS; s += 1) {
     const vols = [];
@@ -44,7 +35,7 @@ function computeNetworkBusyMask(cells) {
     if (netMedian[s] > peakMedian) peakMedian = netMedian[s];
   }
 
-  const threshold = peakMedian * BUSY_FRACTION;
+  const threshold = peakMedian * busyFraction;
   const busyD1 = new Uint8Array(SLOTS_PER_DAY);
   const busyD2 = new Uint8Array(SLOTS_PER_DAY);
   for (let t = 0; t < SLOTS_PER_DAY; t += 1) {
@@ -55,7 +46,7 @@ function computeNetworkBusyMask(cells) {
   return { netMedian, peakMedian, threshold, busyD1, busyD2 };
 }
 
-function longestSilentRun(cell, dayOffset, busyMask, baselineVol) {
+function longestSilentRun(cell, dayOffset, busyMask, baselineVol, cfg) {
   let bestLen = 0;
   let bestStart = -1;
   let bestEnd = -1;
@@ -67,9 +58,9 @@ function longestSilentRun(cell, dayOffset, busyMask, baselineVol) {
     const s = dayOffset + t;
     const isSilent =
       cell.status[s] === CELL_STATUS.UP &&
-      cell.volume[s] < SLEEP_RATIO * baselineVol &&
-      cell.rrcConn[s] <= SLEEP_MAX_RRC &&
-      cell.callAttempts[s] <= SLEEP_MAX_CALL_ATTEMPTS;
+      cell.volume[s] < cfg.SLEEP_RATIO * baselineVol &&
+      cell.rrcConn[s] <= cfg.SLEEP_MAX_RRC &&
+      cell.callAttempts[s] <= cfg.SLEEP_MAX_CALL_ATTEMPTS;
 
     if (isSilent) {
       if (curLen === 0) curStart = t;
@@ -140,6 +131,7 @@ function buildHourlyArrays(cell, busyD2) {
 }
 
 export async function detectSleepingCells(cells, incidents, options = {}) {
+  const cfg = options.config || getRuntimeConfig();
   const writeOutput = options.writeOutput ?? true;
   const outputPath = options.outputPath ?? SLEEPING_JSON_PATH;
 
@@ -148,7 +140,7 @@ export async function detectSleepingCells(cells, incidents, options = {}) {
     for (const cid of inc.cells) incidentCells.add(cid);
   }
 
-  const { peakMedian, busyD1, busyD2 } = computeNetworkBusyMask(cells);
+  const { peakMedian, busyD1, busyD2 } = computeNetworkBusyMask(cells, cfg.BUSY_FRACTION);
 
   const candidates = [];
 
@@ -168,7 +160,7 @@ export async function detectSleepingCells(cells, incidents, options = {}) {
         missD1 += 1;
       } else {
         presentD1 += 1;
-        if (cell.availSec[t] === FULL_AVAIL_SEC) avail300D1 += 1;
+        if (cell.availSec[t] === cfg.FULL_AVAIL_SEC) avail300D1 += 1;
       }
 
       const s2 = SLOTS_PER_DAY + t;
@@ -176,12 +168,12 @@ export async function detectSleepingCells(cells, incidents, options = {}) {
         missD2 += 1;
       } else {
         presentD2 += 1;
-        if (cell.availSec[s2] === FULL_AVAIL_SEC) avail300D2 += 1;
+        if (cell.availSec[s2] === cfg.FULL_AVAIL_SEC) avail300D2 += 1;
       }
     }
 
-    if (missD1 > SLEEP_MAX_MISSING_PER_DAY || missD2 > SLEEP_MAX_MISSING_PER_DAY) continue;
-    if (presentD2 === 0 || avail300D2 / presentD2 < SLEEP_MIN_AVAIL_300_RATIO) continue;
+    if (missD1 > cfg.SLEEP_MAX_MISSING_PER_DAY || missD2 > cfg.SLEEP_MAX_MISSING_PER_DAY) continue;
+    if (presentD2 === 0 || avail300D2 / presentD2 < cfg.SLEEP_MIN_AVAIL_300_RATIO) continue;
 
     const d1BusyVols = [];
     for (let t = 0; t < SLOTS_PER_DAY; t += 1) {
@@ -190,10 +182,10 @@ export async function detectSleepingCells(cells, incidents, options = {}) {
       }
     }
     const baselineVolD1 = median(d1BusyVols);
-    if (baselineVolD1 < SLEEP_MIN_BASELINE_VOL) continue;
+    if (baselineVolD1 < cfg.SLEEP_MIN_BASELINE_VOL) continue;
 
-    const runD2 = longestSilentRun(cell, SLOTS_PER_DAY, busyD2, baselineVolD1);
-    const runD1 = longestSilentRun(cell, 0, busyD1, baselineVolD1);
+    const runD2 = longestSilentRun(cell, SLOTS_PER_DAY, busyD2, baselineVolD1, cfg);
+    const runD1 = longestSilentRun(cell, 0, busyD1, baselineVolD1, cfg);
 
     let d1OverlapSilent = 0;
     let d1OverlapTotal = 0;
@@ -221,9 +213,9 @@ export async function detectSleepingCells(cells, incidents, options = {}) {
           d1WinRrcSum += cell.rrcConn[t];
           d1WinAttSum += cell.callAttempts[t];
           if (
-            cell.volume[t] < SLEEP_RATIO * baselineVolD1 &&
-            cell.rrcConn[t] <= SLEEP_MAX_RRC &&
-            cell.callAttempts[t] <= SLEEP_MAX_CALL_ATTEMPTS
+            cell.volume[t] < cfg.SLEEP_RATIO * baselineVolD1 &&
+            cell.rrcConn[t] <= cfg.SLEEP_MAX_RRC &&
+            cell.callAttempts[t] <= cfg.SLEEP_MAX_CALL_ATTEMPTS
           ) {
             d1OverlapSilent += 1;
           }
@@ -242,9 +234,9 @@ export async function detectSleepingCells(cells, incidents, options = {}) {
 
     const d1OverlapFrac = d1OverlapTotal > 0 ? d1OverlapSilent / d1OverlapTotal : 1;
     const flagged =
-      runD2.bestLen >= SLEEP_MIN_RUN_INTERVALS &&
-      d1OverlapFrac <= SLEEP_MAX_DAY1_OVERLAP_FRAC &&
-      d1WinVolSum > SLEEP_MIN_BASELINE_VOL;
+      runD2.bestLen >= cfg.SLEEP_MIN_RUN_INTERVALS &&
+      d1OverlapFrac <= cfg.SLEEP_MAX_DAY1_OVERLAP_FRAC &&
+      d1WinVolSum > cfg.SLEEP_MIN_BASELINE_VOL;
 
     candidates.push({
       cell,
@@ -352,8 +344,8 @@ export async function detectSleepingCells(cells, incidents, options = {}) {
         {
           generatedAt: new Date().toISOString(),
           peakNetworkMedianBytes: peakMedian,
-          busyFraction: BUSY_FRACTION,
-          minSilentRunIntervals: SLEEP_MIN_RUN_INTERVALS,
+          busyFraction: cfg.BUSY_FRACTION,
+          minSilentRunIntervals: cfg.SLEEP_MIN_RUN_INTERVALS,
           suspectCount: suspects.length,
           suspects,
         },

@@ -3,11 +3,11 @@ import readline from 'node:readline';
 import { Worker } from 'node:worker_threads';
 import { performance } from 'node:perf_hooks';
 import {
-  BATCH_SIZE,
   CELLS_CSV,
   DEFAULT_WORKERS,
   KPI_CSV,
   STREAM_HIGH_WATER_MARK,
+  getRuntimeConfig,
 } from './config.js';
 import { reduceWorkerResults } from './reducer.js';
 
@@ -60,7 +60,11 @@ export async function runPipeline({
   workers: workerCount = DEFAULT_WORKERS,
   kpiPath = KPI_CSV,
   cellsPath = CELLS_CSV,
+  config: configOverrides = null,
 } = {}) {
+  const cfg = configOverrides && configOverrides.WATERMARK_MS !== undefined
+    ? configOverrides
+    : getRuntimeConfig(configOverrides || {});
   const startMs = performance.now();
   const { cellsMeta, cellVendors } = await loadCellsMeta(cellsPath);
 
@@ -69,7 +73,7 @@ export async function runPipeline({
 
   for (let i = 0; i < workerCount; i += 1) {
     const w = new Worker(WORKER_URL, {
-      workerData: { cellVendors },
+      workerData: { cellVendors, rules: cfg },
     });
     workerPool.push(w);
     workerPromises.push(
@@ -138,7 +142,7 @@ export async function runPipeline({
 
     const batch = batches[workerIdx];
     batch.push(line);
-    if (batch.length >= BATCH_SIZE) {
+    if (batch.length >= cfg.BATCH_SIZE) {
       workerPool[workerIdx].postMessage({
         type: 'batch',
         lines: batch,
@@ -172,6 +176,7 @@ export async function runPipeline({
     workers: workerCount,
     rawRowsRead,
     ...merged,
+    config: cfg,
     elapsedMs,
     rowsPerSec,
   };

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getRuntimeConfig } from '../server/src/pipeline/config.js';
 import { runPipeline } from '../server/src/pipeline/index.js';
 import { detectIncidents } from '../server/src/detect/incidents.js';
 import { detectSleepingCells } from '../server/src/detect/sleeping.js';
@@ -12,8 +13,11 @@ const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
 const ORACLE_PATH = path.join(ROOT, 'tools', 'oracle.py');
 
-async function runOracle() {
-  const { stdout } = await execFileAsync('python3', [ORACLE_PATH], { cwd: ROOT });
+async function runOracle(argv) {
+  const { stdout } = await execFileAsync('python3', [ORACLE_PATH, ...argv], {
+    cwd: ROOT,
+    env: process.env,
+  });
   const jsonLine = stdout
     .split('\n')
     .find((line) => line.startsWith('ORACLE_JSON='));
@@ -34,18 +38,22 @@ function setsEqual(a, b) {
 }
 
 async function main() {
+  const argv = process.argv.slice(2);
+  const cfg = getRuntimeConfig({}, argv);
+
   const [pipeline, oracle] = await Promise.all([
-    runPipeline({ workers: 4 }),
-    runOracle(),
+    runPipeline({ workers: cfg.DEFAULT_WORKERS, config: cfg }),
+    runOracle(argv),
   ]);
 
-  const incResult = await detectIncidents(pipeline.cells);
+  const incResult = await detectIncidents(pipeline.cells, { config: cfg });
   const sleepResult = await detectSleepingCells(pipeline.cells, incResult.incidents, {
+    config: cfg,
     writeOutput: false,
   });
 
   const nodeA1 = pipeline.cleanReadingCount;
-  const nodeA2Exact = pipeline.totalBytes / 1e9;
+  const nodeA2Exact = pipeline.totalBytes / cfg.GB_BYTES;
   const nodeA2_2dp = nodeA2Exact.toFixed(2);
   const nodeA3 = incResult.a3;
   const nodeA4Exact = pipeline.prbMean;
@@ -62,7 +70,7 @@ async function main() {
       status: nodeA1 === oracle.a1 ? 'MATCH' : 'MISMATCH',
     },
     {
-      metric: 'A2 (vol/1e9, 2dp)',
+      metric: 'A2 (vol / gbBytes)',
       node: `${nodeA2_2dp} (${nodeA2Exact.toFixed(6)})`,
       oracle: `${oracle.a2_2dp} (${oracle.a2_exact.toFixed(6)})`,
       status:

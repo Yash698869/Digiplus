@@ -1,15 +1,13 @@
 import fs from 'node:fs';
 import readline from 'node:readline';
 import {
-  BOUNDARY_INCLUSIVE,
   CELL_STATUS,
   EPOCH_START_MS,
-  INCIDENT_MIN_INTERVALS,
   INTERVAL_MS,
   IST_OFFSET_MIN,
   MAINTENANCE_CSV,
-  MERGE_TOUCHING,
   TOTAL_SLOTS,
+  getRuntimeConfig,
 } from '../pipeline/config.js';
 
 export function parseIstToUtcMs(istStr) {
@@ -191,10 +189,11 @@ function classifyIncidents(mergedSites, maintenanceWindows, { boundaryInclusive 
 }
 
 export async function detectIncidents(cells, options = {}) {
-  const minIntervals = options.minIntervals ?? INCIDENT_MIN_INTERVALS;
-  const mergeTouching = options.mergeTouching ?? MERGE_TOUCHING;
-  const boundaryInclusive = options.boundaryInclusive ?? BOUNDARY_INCLUSIVE;
-  const halfOpenEnd = options.halfOpenEnd ?? true;
+  const cfg = options.config || getRuntimeConfig();
+  const minIntervals = options.minIntervals ?? cfg.INCIDENT_MIN_INTERVALS;
+  const mergeTouching = options.mergeTouching ?? cfg.MERGE_TOUCHING;
+  const boundaryInclusive = options.boundaryInclusive ?? cfg.BOUNDARY_INCLUSIVE;
+  const halfOpenEnd = options.halfOpenEnd ?? cfg.INCIDENT_HALF_OPEN;
   const maintenanceWindows =
     options.maintenanceWindows ?? (await loadMaintenanceWindows(options.maintenancePath));
 
