@@ -102,14 +102,7 @@ function SuspectRow({ suspect }) {
 
   return (
     <div className="panel" style={{ marginBottom: 16 }}>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1.2fr) minmax(260px, 1fr)',
-          gap: 24,
-          alignItems: 'center',
-        }}
-      >
+      <div className="sleeping-entry-grid">
         <div>
           <div className="panel-head" style={{ marginBottom: 6 }}>
             <div>

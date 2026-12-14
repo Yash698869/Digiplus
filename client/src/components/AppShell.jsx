@@ -4,7 +4,6 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import gsap from 'gsap';
 import { ScrollToPlugin } from 'gsap/ScrollToPlugin';
 import {
-  Activity,
   AlertTriangle,
   Database,
   Grid,
@@ -19,17 +18,6 @@ import { useData } from '../context/DataContext.jsx';
 import { formatIso } from '../utils/time.js';
 
 gsap.registerPlugin(ScrollToPlugin);
-
-const ROUTE_TITLES = [
-  { prefix: '/incidents/', label: 'Incidents / Detail' },
-  { prefix: '/incidents', label: 'Incidents' },
-  { prefix: '/map', label: 'Network map' },
-  { prefix: '/sleeping', label: 'Sleeping cells' },
-  { prefix: '/cells/', label: 'Cells / Detail' },
-  { prefix: '/cells', label: 'Cells' },
-  { prefix: '/pipeline', label: 'Pipeline and data quality' },
-  { prefix: '/', label: 'Overview' },
-];
 
 export default function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
@@ -51,13 +39,6 @@ export default function AppShell() {
     rerun,
     retry,
   } = useData();
-
-  const breadcrumb = useMemo(() => {
-    const match = ROUTE_TITLES.find((r) =>
-      r.prefix === '/' ? location.pathname === '/' : location.pathname.startsWith(r.prefix),
-    );
-    return match ? match.label : 'Not found';
-  }, [location.pathname]);
 
   useEffect(() => {
     const reduced =
@@ -179,8 +160,6 @@ export default function AppShell() {
 
         <div className="main-column">
           <header className="topbar">
-            <div className="topbar-crumb">{breadcrumb}</div>
-
             <div className="global-search-wrap">
               <input
                 type="search"
@@ -220,8 +199,8 @@ export default function AppShell() {
             </div>
 
             <div className="topbar-right">
-              <span className="tabular">2026-12-07 00:00 to 2026-12-09 00:00 UTC</span>
-              <span className="tabular">Last run: {lastRunText}</span>
+              <span className="tabular topbar-window">2026-12-07 00:00 to 2026-12-09 00:00 UTC</span>
+              <span className="tabular topbar-lastrun">Last run: {lastRunText}</span>
               <div className="run-controls">
                 <select
                   aria-label="Worker count"

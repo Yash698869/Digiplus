@@ -28,20 +28,20 @@ const day2AndLabelsPlugin = {
       ctx.fillText('Day 2 begins', x + 6, yScale.top + 14);
     }
 
-    // Direct line labels (no legend box)
+    // Direct line labels positioned cleanly away from Day 2 hairline even at 400px
     const meta0 = chart.getDatasetMeta(0);
     const meta1 = chart.getDatasetMeta(1);
-    const pt0 = meta0?.data?.[14];
-    const pt1 = meta1?.data?.[30];
+    const pt0 = meta0?.data?.[6];
+    const pt1 = meta1?.data?.[32];
 
     ctx.font = '600 12px "Atkinson Hyperlegible Next", sans-serif';
     if (pt0) {
       ctx.fillStyle = '#16232B';
-      ctx.fillText('Traffic (GB)', pt0.x + 8, Math.max(yScale.top + 14, pt0.y - 10));
+      ctx.fillText('Traffic (GB)', Math.max(xScale.left + 4, pt0.x - 16), Math.max(yScale.top + 14, pt0.y - 12));
     }
     if (pt1 && y1Scale) {
       ctx.fillStyle = '#51606B';
-      ctx.fillText('Mean PRB (%)', pt1.x - 36, Math.min(y1Scale.bottom - 10, pt1.y + 24));
+      ctx.fillText('Mean PRB (%)', pt1.x - 18, Math.min(y1Scale.bottom - 10, pt1.y + 24));
     }
 
     ctx.restore();

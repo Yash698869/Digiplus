@@ -145,7 +145,7 @@ export default function CellDetailPage() {
       </div>
 
       <div className="panel" style={{ marginBottom: 16 }}>
-        <div className="quality-strip" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+        <div className="cell-meta-strip">
           <div className="quality-stat">
             <div className="answer-label">Clean readings</div>
             <div className="quality-stat-num">{formatInt(c.cleanReadingCount)}</div>

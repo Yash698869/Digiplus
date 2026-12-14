@@ -136,7 +136,7 @@ export default function PipelinePage() {
           <div className="quality-stat">
             <div className="answer-label">Latest run</div>
             <div className="quality-stat-num">
-              {summary.bench?.workers || 4} workers · {summary.bench?.elapsedMs ?? '—'} ms
+              {summary.bench?.workers || 4} workers in {summary.bench?.elapsedMs ?? '—'} ms
             </div>
           </div>
         </div>
