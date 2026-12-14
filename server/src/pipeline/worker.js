@@ -11,6 +11,7 @@ import {
 } from './config.js';
 
 const rules = workerData.rules || DEFAULT_RULES;
+const INCLUDE_READINGS = Boolean(workerData.includeReadings);
 const WATERMARK_MS = rules.WATERMARK_MS ?? rules.WATERMARK_MIN * 60 * 1000;
 const VENDOR_PRB_SCALE = rules.VENDOR_PRB_SCALE || DEFAULT_RULES.VENDOR_PRB_SCALE;
 const DOWN_AVAIL_MAX_SEC = rules.DOWN_AVAIL_MAX_SEC ?? DEFAULT_RULES.DOWN_AVAIL_MAX_SEC;
@@ -53,6 +54,10 @@ function getOrCreateCell(cellId) {
     prb,
     rrcConn,
     callAttempts,
+    ingestSeqArr: INCLUDE_READINGS ? new Float64Array(TOTAL_SLOTS).fill(NaN) : null,
+    dlBytesArr: INCLUDE_READINGS ? new Float64Array(TOTAL_SLOTS).fill(NaN) : null,
+    rawPrbArr: INCLUDE_READINGS ? new Float32Array(TOTAL_SLOTS).fill(NaN) : null,
+    dropCallsArr: INCLUDE_READINGS ? new Float32Array(TOTAL_SLOTS).fill(NaN) : null,
   };
   cells.set(cellId, cell);
   return cell;
@@ -122,6 +127,13 @@ function flushCellUpTo(cell, cutoffMs) {
 
     cell.rrcConn[entry.slot] = entry.rrcConn;
     cell.callAttempts[entry.slot] = entry.callAttempts;
+
+    if (INCLUDE_READINGS) {
+      cell.ingestSeqArr[entry.slot] = entry.ingestSeq;
+      cell.dlBytesArr[entry.slot] = entry.dlBytes;
+      cell.rawPrbArr[entry.slot] = entry.rawPrb;
+      cell.dropCallsArr[entry.slot] = entry.dropCalls;
+    }
   }
 
   cell.minPendingTsMs = nextMin;
@@ -151,12 +163,13 @@ function processLine(line) {
   const dlBytes = Number(line.slice(c3 + 1, c4));
   const prbStr = line.slice(c4 + 1, c5);
   const rrcConn = Number(line.slice(c5 + 1, c6));
+  const dropCalls = Number(line.slice(c6 + 1, c7));
   const callAttempts = Number(line.slice(c7 + 1, c8));
   const availSec = Number(line.slice(c8 + 1));
 
   if (!cellId || !Number.isFinite(ingestSeq) || !Number.isFinite(dlBytes) || dlBytes < 0) return;
   if (!Number.isFinite(availSec) || availSec < VALID_AVAIL_MIN || availSec > VALID_AVAIL_MAX) return;
-  if (!Number.isFinite(rrcConn) || rrcConn < 0 || !Number.isFinite(callAttempts) || callAttempts < 0) return;
+  if (!Number.isFinite(rrcConn) || rrcConn < 0 || !Number.isFinite(dropCalls) || dropCalls < 0 || !Number.isFinite(callAttempts) || callAttempts < 0) return;
 
   const tsMs = parseTsMs(tsStr);
   if (!Number.isFinite(tsMs)) return;
@@ -166,11 +179,13 @@ function processLine(line) {
 
   const cell = getOrCreateCell(cellId);
 
+  let rawPrb = NaN;
   let prbScaled = NaN;
   if (prbStr !== '') {
-    const prbRaw = Number(prbStr);
-    if (Number.isFinite(prbRaw) && prbRaw >= 0) {
-      prbScaled = prbRaw * cell.vendorScale;
+    const prbVal = Number(prbStr);
+    if (Number.isFinite(prbVal) && prbVal >= 0) {
+      rawPrb = prbVal;
+      prbScaled = prbVal * cell.vendorScale;
     }
   }
 
@@ -187,8 +202,10 @@ function processLine(line) {
     if (shouldReplace) {
       existing.ingestSeq = ingestSeq;
       existing.dlBytes = dlBytes;
+      existing.rawPrb = rawPrb;
       existing.prbScaled = prbScaled;
       existing.rrcConn = rrcConn;
+      existing.dropCalls = dropCalls;
       existing.callAttempts = callAttempts;
       existing.availSec = availSec;
     }
@@ -205,8 +222,10 @@ function processLine(line) {
     tsMs,
     slot,
     dlBytes,
+    rawPrb,
     prbScaled,
     rrcConn,
+    dropCalls,
     callAttempts,
     availSec,
   });
@@ -252,7 +271,7 @@ parentPort.on('message', (msg) => {
       restarts += cell.restarts;
       duplicatesDropped += cell.duplicatesDropped;
 
-      cellResults.push({
+      const cellOut = {
         cellId: cell.cellId,
         cleanReadingCount: cell.cleanReadingCount,
         totalBytes: cell.totalBytes,
@@ -266,7 +285,7 @@ parentPort.on('message', (msg) => {
         prb: cell.prb,
         rrcConn: cell.rrcConn,
         callAttempts: cell.callAttempts,
-      });
+      };
 
       transferList.push(
         cell.status.buffer,
@@ -276,6 +295,21 @@ parentPort.on('message', (msg) => {
         cell.rrcConn.buffer,
         cell.callAttempts.buffer,
       );
+
+      if (INCLUDE_READINGS) {
+        cellOut.ingestSeqArr = cell.ingestSeqArr;
+        cellOut.dlBytesArr = cell.dlBytesArr;
+        cellOut.rawPrbArr = cell.rawPrbArr;
+        cellOut.dropCallsArr = cell.dropCallsArr;
+        transferList.push(
+          cell.ingestSeqArr.buffer,
+          cell.dlBytesArr.buffer,
+          cell.rawPrbArr.buffer,
+          cell.dropCallsArr.buffer,
+        );
+      }
+
+      cellResults.push(cellOut);
     }
 
     parentPort.postMessage(

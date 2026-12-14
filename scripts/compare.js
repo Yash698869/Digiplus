@@ -2,8 +2,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getRuntimeConfig } from '../server/src/pipeline/config.js';
+import { getRuntimeConfig, parseCliFlags } from '../server/src/pipeline/config.js';
 import { runPipeline } from '../server/src/pipeline/index.js';
+import { applyLateIncremental } from '../server/src/pipeline/late.js';
 import { detectIncidents } from '../server/src/detect/incidents.js';
 import { detectSleepingCells } from '../server/src/detect/sleeping.js';
 
@@ -39,11 +40,61 @@ function setsEqual(a, b) {
 
 async function main() {
   const argv = process.argv.slice(2);
-  const cfg = getRuntimeConfig({}, argv);
+  const flags = parseCliFlags(argv);
+  const extraPath = flags.extra || (flags['apply-late'] ? 'data/kpi_late.csv' : null);
+
+  let cfg = getRuntimeConfig({}, argv);
+  let oracleArgv = argv;
+
+  let nodeA1;
+  let nodeTotalBytes;
+  let nodeA3;
+  let nodeIncTotal;
+  let nodeIncPlanned;
+  let nodeA4Exact;
+  let nodeRestarts;
+  let nodeA5;
+
+  if (extraPath) {
+    if (!flags['incident-min-intervals']) {
+      cfg = { ...cfg, INCIDENT_MIN_INTERVALS: 3 };
+      oracleArgv = [...argv, '--incident-min-intervals=3'];
+    }
+    const resolvedExtra = path.isAbsolute(extraPath) ? extraPath : path.join(ROOT, extraPath);
+    if (!flags.extra) oracleArgv = [...oracleArgv, '--extra', extraPath];
+
+    const [incApplied, oracle] = await Promise.all([
+      applyLateIncremental({
+        latePath: resolvedExtra,
+        saveSnapshot: false,
+        configOverrides: cfg,
+      }),
+      runOracle(oracleArgv),
+    ]);
+
+    nodeA1 = incApplied.table.both.A1;
+    nodeTotalBytes = incApplied.table.both.totalBytes;
+    nodeA3 = incApplied.table.both.A3;
+    nodeIncTotal = incApplied.table.both.A3_total;
+    nodeIncPlanned = incApplied.table.both.A3_planned;
+    nodeA4Exact = incApplied.table.both.A4_exact;
+    nodeRestarts = incApplied.table.both.restarts;
+    nodeA5 = incApplied.table.both.suspects;
+    return printComparison(cfg, oracle, {
+      nodeA1,
+      nodeTotalBytes,
+      nodeA3,
+      nodeIncTotal,
+      nodeIncPlanned,
+      nodeA4Exact,
+      nodeRestarts,
+      nodeA5,
+    });
+  }
 
   const [pipeline, oracle] = await Promise.all([
     runPipeline({ workers: cfg.DEFAULT_WORKERS, config: cfg }),
-    runOracle(argv),
+    runOracle(oracleArgv),
   ]);
 
   const incResult = await detectIncidents(pipeline.cells, { config: cfg });
@@ -52,14 +103,26 @@ async function main() {
     writeOutput: false,
   });
 
-  const nodeA1 = pipeline.cleanReadingCount;
-  const nodeA2Exact = pipeline.totalBytes / cfg.GB_BYTES;
+  return printComparison(cfg, oracle, {
+    nodeA1: pipeline.cleanReadingCount,
+    nodeTotalBytes: pipeline.totalBytes,
+    nodeA3: incResult.a3,
+    nodeIncTotal: incResult.totalCount,
+    nodeIncPlanned: incResult.plannedCount,
+    nodeA4Exact: pipeline.prbMean,
+    nodeRestarts: pipeline.restarts,
+    nodeA5: sleepResult.suspects.map((s) => s.cellId).sort(),
+  });
+}
+
+function printComparison(
+  cfg,
+  oracle,
+  { nodeA1, nodeTotalBytes, nodeA3, nodeIncTotal, nodeIncPlanned, nodeA4Exact, nodeRestarts, nodeA5 },
+) {
+  const nodeA2Exact = nodeTotalBytes / cfg.GB_BYTES;
   const nodeA2_2dp = nodeA2Exact.toFixed(2);
-  const nodeA3 = incResult.a3;
-  const nodeA4Exact = pipeline.prbMean;
   const nodeA4_2dp = nodeA4Exact.toFixed(2);
-  const nodeRestarts = pipeline.restarts;
-  const nodeA5 = sleepResult.suspects.map((s) => s.cellId).sort();
   const oracleA5 = [...oracle.a5].sort();
 
   const rows = [
@@ -70,7 +133,7 @@ async function main() {
       status: nodeA1 === oracle.a1 ? 'MATCH' : 'MISMATCH',
     },
     {
-      metric: 'A2 (vol / gbBytes)',
+      metric: 'A2 / A6 (GB)',
       node: `${nodeA2_2dp} (${nodeA2Exact.toFixed(6)})`,
       oracle: `${oracle.a2_2dp} (${oracle.a2_exact.toFixed(6)})`,
       status:
@@ -79,13 +142,13 @@ async function main() {
           : 'MISMATCH',
     },
     {
-      metric: 'A3 (unplanned inc)',
-      node: `${nodeA3} (tot=${incResult.totalCount}, plan=${incResult.plannedCount})`,
+      metric: 'A3 / A7 (unplanned)',
+      node: `${nodeA3} (tot=${nodeIncTotal}, plan=${nodeIncPlanned})`,
       oracle: `${oracle.a3} (tot=${oracle.a3_total}, plan=${oracle.a3_planned})`,
       status:
         nodeA3 === oracle.a3 &&
-        incResult.totalCount === oracle.a3_total &&
-        incResult.plannedCount === oracle.a3_planned
+        nodeIncTotal === oracle.a3_total &&
+        nodeIncPlanned === oracle.a3_planned
           ? 'MATCH'
           : 'MISMATCH',
     },

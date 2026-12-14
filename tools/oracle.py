@@ -28,6 +28,7 @@ def parse_bool_str(val: str) -> bool:
 
 def parse_config():
     p = argparse.ArgumentParser(description="Independent pandas oracle")
+    p.add_argument("--extra", action="append", default=[], help="Extra CSV file(s) to concatenate before dedup")
     p.add_argument("--watermark-min", type=float, default=float(os.environ.get("WATERMARK_MIN", 125)))
     p.add_argument("--gb-bytes", type=float, default=float(os.environ.get("GB_BYTES", 1e9)))
     p.add_argument("--dedup-keep", type=str, default=os.environ.get("DEDUP_KEEP", "highest_seq"))
@@ -226,6 +227,12 @@ def compute_a5(kpi: pd.DataFrame, cfg):
 def main():
     cfg = parse_config()
     kpi = pd.read_csv(KPI_PATH)
+    for extra_path in cfg.extra:
+        p = Path(extra_path)
+        if not p.is_absolute():
+            p = ROOT / p
+        extra_df = pd.read_csv(p)
+        kpi = pd.concat([kpi, extra_df], ignore_index=True)
     cells = pd.read_csv(CELLS_PATH, usecols=["cell_id", "site_id", "cluster", "vendor", "status"])
     maint = pd.read_csv(MAINT_PATH)
 

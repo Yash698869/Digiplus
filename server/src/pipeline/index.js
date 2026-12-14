@@ -61,6 +61,7 @@ export async function runPipeline({
   kpiPath = KPI_CSV,
   cellsPath = CELLS_CSV,
   config: configOverrides = null,
+  includeReadings = false,
 } = {}) {
   const cfg = configOverrides && configOverrides.WATERMARK_MS !== undefined
     ? configOverrides
@@ -73,7 +74,7 @@ export async function runPipeline({
 
   for (let i = 0; i < workerCount; i += 1) {
     const w = new Worker(WORKER_URL, {
-      workerData: { cellVendors, rules: cfg },
+      workerData: { cellVendors, rules: cfg, includeReadings },
     });
     workerPool.push(w);
     workerPromises.push(
@@ -96,6 +97,8 @@ export async function runPipeline({
 
   let rawRowsRead = 0;
   let latestTsSeenMs = -Infinity;
+  let minSeq = Infinity;
+  let maxSeq = -Infinity;
 
   const rl = readline.createInterface({
     input: fs.createReadStream(kpiPath, {
@@ -122,6 +125,14 @@ export async function runPipeline({
     if (c3 === -1) continue;
 
     rawRowsRead += 1;
+
+    if (includeReadings) {
+      const seq = Number(line.slice(0, c1));
+      if (Number.isFinite(seq)) {
+        if (seq < minSeq) minSeq = seq;
+        if (seq > maxSeq) maxSeq = seq;
+      }
+    }
 
     const tsStr = line.slice(c1 + 1, c2);
     let tsMs = tsCache.get(tsStr);
@@ -175,6 +186,9 @@ export async function runPipeline({
   return {
     workers: workerCount,
     rawRowsRead,
+    minSeq: Number.isFinite(minSeq) ? minSeq : null,
+    maxSeq: Number.isFinite(maxSeq) ? maxSeq : null,
+    latestTsSeenMs: Number.isFinite(latestTsSeenMs) ? latestTsSeenMs : null,
     ...merged,
     config: cfg,
     elapsedMs,

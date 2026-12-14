@@ -140,4 +140,44 @@ The speedup from `1` to `4` workers is modest because a single main thread perfo
 
 ## 8. Change Request
 
-_Reserved for post-submission change request._
+- **What changed**:
+  1. Applied an out-of-order late batch `data/kpi_late.csv` (`86` rows, `ingest_seq` `1069750..1069923`, `66` filling empty slots `5h 35m` to `27h 15m` behind `2026-12-08T23:55:00Z` and `20` replacing `23:55` slots with higher `ingest_seq`, `0` malformed, `0` unknown cells, `0` post-decommission rows).
+  2. Tightened incident minimum consecutive down intervals from `2` (`10` min) to `3` (`15` min).
+
+- **How it was applied without re-reading `kpi_5min.csv`**:
+  - Base runs persist deduplicated per-cell readings (`slot`, `ingest_seq`, `dl_bytes_total`, raw `prb_util`, `rrc_conn`, `drop_calls`, `call_attempts`, `avail_sec`) to gitignored `server/output/state.json` (and `server/output/base_state.json`).
+  - `npm run apply-late` streams only `data/kpi_late.csv`, applies R1 per `(cell_id, ts)` against stored winning `ingest_seq`, and marks only touched cells dirty (`26` of `480` cells).
+  - For each dirty cell, its stored readings are re-evaluated in `ts` order so neighboring intervals update cleanly: filling an earlier slot shifts `prevDlBytes` for the next interval (an old first reading now receives a real delta, and a late counter reset splits traffic cleanly across neighbors), and replacing an existing slot updates that slot's delta and the following slot's delta. Global totals (`cleanReadingCount`, `totalBytes`, `prbSum`, `prbCount`, `restarts`, `duplicatesDropped`) are adjusted by `new - old` deltas before re-running incident (`INCIDENT_MIN_INTERVALS=3`) and sleeping-cell detection.
+
+- **Four-column comparison (`A6 = 60669.43` GB, `A7 = 22` unplanned)**:
+
+| Metric | Base (`min=2`) | Late only (`min=2`) | Rule=3 only | Both (`A6`/`A7`) |
+|---|---:|---:|---:|---:|
+| `A1` Clean readings | `273,813` | `273,879` | `273,813` | `273,879` |
+| `A2` / `A6` Total traffic (`GB`) | `60,666.06` | `60,669.43` | `60,666.06` | `60,669.43` |
+| `A3` / `A7` Unplanned incidents | `26` | `27` | `21` | `22` |
+| `A3` Total site incidents | `31` | `32` | `26` | `27` |
+| `A3` Planned site incidents | `5` | `5` | `5` | `5` |
+| `A4` Mean PRB (`%`) | `42.04` | `42.03` | `42.04` | `42.03` |
+| `A5` Sleeping cells | `6` | `6` | `6` | `6` |
+| Counter restarts | `88` | `88` | `88` | `88` |
+
+- **Incident & sleeping-cell impact**:
+  - **Created by late rows**: `MH7653` (`2026-12-08T17:40:00Z` to `18:10:00Z`, `30` min, unplanned — missing intervals filled with `avail_sec=0` rows across `MH7653-1`, `MH7653-2`, `MH7653-3`). `0` removed/split/shortened/extended by late rows under `min=3`.
+  - **Removed by `min=3` rule**: `5` short `10`-minute (`2`-interval) unplanned incidents (`MH3208`, `MH4003`, `MH7400`, `MH9787`, `MH9894`).
+  - **Sleeping-cell set**: unchanged (`MH1628-3`, `MH4888-3`, `MH6458-1`, `MH7434-2`, `MH8064-1`, `MH9969-2`).
+
+- **Oracle verification (`node scripts/compare.js --extra data/kpi_late.csv --incident-min-intervals=3`)**:
+
+| Metric | Incremental Node | Pandas Oracle (`--extra`) | Status |
+|---|---:|---:|---|
+| `A1` Clean rows | `273,879` | `273,879` | **MATCH** |
+| `A2` / `A6` Traffic (`GB`) | `60669.43` (`60669.427148`) | `60669.43` (`60669.427148`) | **MATCH** |
+| `A3` / `A7` Unplanned | `22` (`tot=27, plan=5`) | `22` (`tot=27, plan=5`) | **MATCH** |
+| `A4` Mean PRB (`%`) | `42.03` (`42.031046373`) | `42.03` (`42.031046373`) | **MATCH** |
+| Restarts | `88` | `88` | **MATCH** |
+| `A5` Sleeping set | `6` cells (`MH1628-3..MH9969-2`) | exact `6`-cell set | **MATCH** |
+
+- **Files & parameters changed**:
+  - Added `server/src/pipeline/state.js`, `server/src/pipeline/late.js`, `server/scripts/apply-late.js`, `server/output/change_request.json`; updated `.gitignore` (ignoring `state.json` / `base_state.json`), `server/src/pipeline/worker.js`, `server/src/pipeline/index.js`, `server/src/store.js`, `server/src/index.js`, `tools/oracle.py` (`--extra`), `scripts/compare.js` (`--extra` / `--apply-late`), and `client/src/pages/PipelinePage.jsx`.
+  - Parameter updated on application: `INCIDENT_MIN_INTERVALS` (`2` → `3`) alongside late feed `data/kpi_late.csv`.

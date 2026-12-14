@@ -12,7 +12,8 @@
     "audit": "node scripts/audit.js",
     "bench": "node scripts/bench.js",
     "detect": "node scripts/detect.js",
-    "answers": "node scripts/answers.js"
+    "answers": "node scripts/answers.js",
+    "apply-late": "node scripts/apply-late.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

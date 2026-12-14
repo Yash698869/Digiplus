@@ -1,0 +1,234 @@
+{
+  "applied": true,
+  "appliedAt": "2026-12-14T08:09:28.700Z",
+  "lateFile": "kpi_late.csv",
+  "ruleMinIntervals": 3,
+  "audit": {
+    "rowCount": 86,
+    "malformedRows": 0,
+    "baseSeqMin": 508336,
+    "baseSeqMax": 1067107,
+    "lateSeqMin": 1069750,
+    "lateSeqMax": 1069923,
+    "fillCount": 66,
+    "replaceCandidateCount": 20,
+    "replaceWinCount": 20,
+    "replaceIgnoredCount": 0,
+    "intraLateDuplicates": 0,
+    "unknownCells": [],
+    "rowsAfterDecommissioned": 0,
+    "latestOverallTs": "2026-12-08T23:55:00.000Z",
+    "minLatenessMs": 0,
+    "minLatenessLabel": "0h 0m (0.00h)",
+    "minFillLatenessMs": 20100000,
+    "minFillLatenessLabel": "5h 35m (5.58h)",
+    "maxLatenessMs": 98100000,
+    "maxLatenessLabel": "27h 15m (27.25h)",
+    "dirtyCellCount": 26
+  },
+  "table": {
+    "base": {
+      "A1": 273813,
+      "A2": 60666.06,
+      "A2_exact": 60666.055865561,
+      "totalBytes": 60666055865561,
+      "A3": 26,
+      "A3_total": 31,
+      "A3_planned": 5,
+      "A4": 42.04,
+      "A4_exact": 42.038758280272305,
+      "A5": 6,
+      "restarts": 88,
+      "duplicates": 5471,
+      "suspects": [
+        "MH1628-3",
+        "MH4888-3",
+        "MH6458-1",
+        "MH7434-2",
+        "MH8064-1",
+        "MH9969-2"
+      ]
+    },
+    "lateOnly": {
+      "A1": 273879,
+      "A2": 60669.43,
+      "A2_exact": 60669.427148437,
+      "totalBytes": 60669427148437,
+      "A3": 27,
+      "A3_total": 32,
+      "A3_planned": 5,
+      "A4": 42.03,
+      "A4_exact": 42.031046372978984,
+      "A5": 6,
+      "restarts": 88,
+      "duplicates": 5491,
+      "suspects": [
+        "MH1628-3",
+        "MH4888-3",
+        "MH6458-1",
+        "MH7434-2",
+        "MH8064-1",
+        "MH9969-2"
+      ]
+    },
+    "ruleOnly": {
+      "A1": 273813,
+      "A2": 60666.06,
+      "A2_exact": 60666.055865561,
+      "totalBytes": 60666055865561,
+      "A3": 21,
+      "A3_total": 26,
+      "A3_planned": 5,
+      "A4": 42.04,
+      "A4_exact": 42.038758280272305,
+      "A5": 6,
+      "restarts": 88,
+      "duplicates": 5471,
+      "suspects": [
+        "MH1628-3",
+        "MH4888-3",
+        "MH6458-1",
+        "MH7434-2",
+        "MH8064-1",
+        "MH9969-2"
+      ]
+    },
+    "both": {
+      "A1": 273879,
+      "A2": 60669.43,
+      "A2_exact": 60669.427148437,
+      "totalBytes": 60669427148437,
+      "A3": 22,
+      "A3_total": 27,
+      "A3_planned": 5,
+      "A4": 42.03,
+      "A4_exact": 42.031046372978984,
+      "A5": 6,
+      "restarts": 88,
+      "duplicates": 5491,
+      "suspects": [
+        "MH1628-3",
+        "MH4888-3",
+        "MH6458-1",
+        "MH7434-2",
+        "MH8064-1",
+        "MH9969-2"
+      ]
+    }
+  },
+  "A6": 60669.43,
+  "A7": 22,
+  "incidentDiffUnderRule3": {
+    "created": [
+      {
+        "id": "INC-021",
+        "site": "MH7653",
+        "cells": [
+          "MH7653-1",
+          "MH7653-2",
+          "MH7653-3"
+        ],
+        "start": "2026-12-08T17:40:00.000Z",
+        "end": "2026-12-08T18:10:00.000Z",
+        "durationMin": 30,
+        "planned": false,
+        "ticket": null,
+        "activity": null
+      }
+    ],
+    "removed": [],
+    "split": [],
+    "shortened": [],
+    "extended": []
+  },
+  "incidentDiffFromBase": {
+    "created": [
+      {
+        "id": "INC-021",
+        "site": "MH7653",
+        "cells": [
+          "MH7653-1",
+          "MH7653-2",
+          "MH7653-3"
+        ],
+        "start": "2026-12-08T17:40:00.000Z",
+        "end": "2026-12-08T18:10:00.000Z",
+        "durationMin": 30,
+        "planned": false,
+        "ticket": null,
+        "activity": null
+      }
+    ],
+    "removed": [
+      {
+        "id": "INC-018",
+        "site": "MH3208",
+        "cells": [
+          "MH3208-3"
+        ],
+        "start": "2026-12-08T06:45:00.000Z",
+        "end": "2026-12-08T06:55:00.000Z",
+        "durationMin": 10,
+        "planned": false,
+        "ticket": null,
+        "activity": null
+      },
+      {
+        "id": "INC-005",
+        "site": "MH4003",
+        "cells": [
+          "MH4003-2"
+        ],
+        "start": "2026-12-07T03:45:00.000Z",
+        "end": "2026-12-07T03:55:00.000Z",
+        "durationMin": 10,
+        "planned": false,
+        "ticket": null,
+        "activity": null
+      },
+      {
+        "id": "INC-027",
+        "site": "MH7400",
+        "cells": [
+          "MH7400-3"
+        ],
+        "start": "2026-12-08T18:35:00.000Z",
+        "end": "2026-12-08T18:45:00.000Z",
+        "durationMin": 10,
+        "planned": false,
+        "ticket": null,
+        "activity": null
+      },
+      {
+        "id": "INC-013",
+        "site": "MH9787",
+        "cells": [
+          "MH9787-1"
+        ],
+        "start": "2026-12-07T22:50:00.000Z",
+        "end": "2026-12-07T23:00:00.000Z",
+        "durationMin": 10,
+        "planned": false,
+        "ticket": null,
+        "activity": null
+      },
+      {
+        "id": "INC-024",
+        "site": "MH9894",
+        "cells": [
+          "MH9894-2"
+        ],
+        "start": "2026-12-08T17:00:00.000Z",
+        "end": "2026-12-08T17:10:00.000Z",
+        "durationMin": 10,
+        "planned": false,
+        "ticket": null,
+        "activity": null
+      }
+    ],
+    "split": [],
+    "shortened": [],
+    "extended": []
+  },
+  "sleepingChanged": false
+}

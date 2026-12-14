@@ -149,7 +149,8 @@ app.post('/api/run', async (req, res, next) => {
         : DEFAULT_WORKERS;
     const configOverrides =
       req.body?.config && typeof req.body.config === 'object' ? req.body.config : {};
-    const summary = await runAll({ workers, config: configOverrides });
+    const applyLate = req.body?.applyLate;
+    const summary = await runAll({ workers, config: configOverrides, applyLate });
     res.json(summary);
   } catch (err) {
     if (err.statusCode === 409) {

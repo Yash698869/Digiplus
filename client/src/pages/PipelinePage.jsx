@@ -142,6 +142,53 @@ export default function PipelinePage() {
         </div>
       </div>
 
+      {summary.changeRequest?.applied && summary.changeRequest?.table && (
+        <section className="panel" style={{ marginBottom: 16 }}>
+          <div className="panel-head">
+            <h2 className="panel-title">Change request applied</h2>
+            <span className="tabular" style={{ fontSize: 13, color: 'var(--link)', fontWeight: 600 }}>
+              {summary.changeRequest.lateFile} ({formatInt(summary.changeRequest.lateRows)} rows,{' '}
+              {summary.changeRequest.dirtyCells} dirty cells) and rule ={' '}
+              {summary.changeRequest.ruleMinIntervals} intervals
+            </span>
+          </div>
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Metric</th>
+                  <th>Base (min=2)</th>
+                  <th>Late only (min=2)</th>
+                  <th>Rule=3 only</th>
+                  <th>Both (A6 / A7)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ['A1 (clean rows)', 'A1', (v) => formatInt(v)],
+                  ['A2 / A6 (GB)', 'A2', (v) => Number(v).toFixed(2)],
+                  ['A3 / A7 (unplanned)', 'A3', (v) => formatInt(v)],
+                  ['A4 (mean PRB %)', 'A4', (v) => `${Number(v).toFixed(2)}%`],
+                  ['A5 (sleeping cells)', 'A5', (v) => formatInt(v)],
+                  ['Restarts', 'restarts', (v) => formatInt(v)],
+                ].map(([label, key, fmt]) => {
+                  const t = summary.changeRequest.table;
+                  return (
+                    <tr key={key}>
+                      <td style={{ fontWeight: 600 }}>{label}</td>
+                      <td>{fmt(t.base[key])}</td>
+                      <td>{fmt(t.lateOnly[key])}</td>
+                      <td>{fmt(t.ruleOnly[key])}</td>
+                      <td style={{ fontWeight: 600 }}>{fmt(t.both[key])}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       <div className="overview-mid-grid">
         <section className="panel">
           <div className="panel-head">

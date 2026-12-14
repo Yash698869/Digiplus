@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import mongoose from 'mongoose';
 import {
   CELL_STATUS,
@@ -10,6 +11,14 @@ import {
   getRuntimeConfig,
 } from './pipeline/config.js';
 import { runPipeline } from './pipeline/index.js';
+import {
+  BASE_STATE_SNAPSHOT_PATH,
+  CHANGE_REQUEST_PATH,
+  STATE_SNAPSHOT_PATH,
+  buildSnapshotFromPipeline,
+  saveStateSnapshot,
+} from './pipeline/state.js';
+import { LATE_CSV, applyLateIncremental } from './pipeline/late.js';
 import { detectIncidents } from './detect/incidents.js';
 import { detectSleepingCells } from './detect/sleeping.js';
 
@@ -35,6 +44,7 @@ const runSchema = new Schema(
     },
     benchByWorkers: Schema.Types.Mixed,
     config: Schema.Types.Mixed,
+    changeRequest: Schema.Types.Mixed,
     createdAt: { type: Date, default: Date.now },
   },
   { versionKey: false },
@@ -287,7 +297,11 @@ function buildGridAndSeries(orderedCells, incidents, suspects, runId) {
   };
 }
 
-export async function runAll({ workers = DEFAULT_WORKERS, config: configOverrides = {} } = {}) {
+export async function runAll({
+  workers = DEFAULT_WORKERS,
+  config: configOverrides = {},
+  applyLate = undefined,
+} = {}) {
   if (activeRun) {
     const err = new Error('An ingest/detection run is already in progress');
     err.statusCode = 409;
@@ -297,11 +311,82 @@ export async function runAll({ workers = DEFAULT_WORKERS, config: configOverride
   activeRun = true;
   try {
     const cfg = getRuntimeConfig(configOverrides);
-    const pipeline = await runPipeline({ workers, config: cfg });
-    const incResult = await detectIncidents(pipeline.cells, { config: cfg });
-    const sleepResult = await detectSleepingCells(pipeline.cells, incResult.incidents, { config: cfg });
+    const shouldApplyLate =
+      applyLate !== undefined
+        ? Boolean(applyLate)
+        : (process.env.APPLY_LATE === 'true' || fs.existsSync(CHANGE_REQUEST_PATH)) &&
+          fs.existsSync(LATE_CSV);
 
-    const orderedCells = [...pipeline.cells.values()].sort((a, b) => {
+    let cellsMap;
+    let incResult;
+    let sleepResult;
+    let cleanReadingCount;
+    let totalBytes;
+    let prbMean;
+    let duplicatesDropped;
+    let restarts;
+    let benchInfo;
+    let finalCfg = cfg;
+    let changeRequest = { applied: false };
+
+    if (shouldApplyLate) {
+      const startMs = performance.now();
+      const lateRes = await applyLateIncremental({
+        latePath: LATE_CSV,
+        saveSnapshot: true,
+        configOverrides: cfg,
+      });
+      const elapsedMs = performance.now() - startMs;
+      cellsMap = lateRes.cells;
+      incResult = lateRes.incResult;
+      sleepResult = lateRes.sleepResult;
+      cleanReadingCount = lateRes.totals.cleanReadingCount;
+      totalBytes = lateRes.totals.totalBytes;
+      prbMean = lateRes.prbMean;
+      duplicatesDropped = lateRes.totals.duplicatesDropped;
+      restarts = lateRes.totals.restarts;
+      finalCfg = lateRes.config;
+      benchInfo = {
+        workers,
+        rawRowsRead: lateRes.audit.rowCount,
+        elapsedMs: Number(elapsedMs.toFixed(2)),
+        rowsPerSec: elapsedMs > 0 ? Math.round((cleanReadingCount / elapsedMs) * 1000) : 0,
+      };
+      changeRequest = {
+        applied: true,
+        appliedAt: lateRes.appliedAt,
+        lateFile: lateRes.lateFile,
+        lateRows: lateRes.audit.rowCount,
+        dirtyCells: lateRes.audit.dirtyCellCount,
+        ruleMinIntervals: lateRes.ruleMinIntervals,
+        A6: lateRes.A6,
+        A7: lateRes.A7,
+        table: lateRes.table,
+        incidentDiffUnderRule3: lateRes.incidentDiffUnderRule3,
+      };
+    } else {
+      const pipeline = await runPipeline({ workers, config: cfg, includeReadings: true });
+      const snapshot = buildSnapshotFromPipeline(pipeline, { lateApplied: false });
+      saveStateSnapshot(snapshot, BASE_STATE_SNAPSHOT_PATH);
+      saveStateSnapshot(snapshot, STATE_SNAPSHOT_PATH);
+
+      incResult = await detectIncidents(pipeline.cells, { config: cfg });
+      sleepResult = await detectSleepingCells(pipeline.cells, incResult.incidents, { config: cfg });
+      cellsMap = pipeline.cells;
+      cleanReadingCount = pipeline.cleanReadingCount;
+      totalBytes = pipeline.totalBytes;
+      prbMean = pipeline.prbMean;
+      duplicatesDropped = pipeline.duplicatesDropped;
+      restarts = pipeline.restarts;
+      benchInfo = {
+        workers: pipeline.workers,
+        rawRowsRead: pipeline.rawRowsRead,
+        elapsedMs: Number(pipeline.elapsedMs.toFixed(2)),
+        rowsPerSec: Math.round(pipeline.rowsPerSec),
+      };
+    }
+
+    const orderedCells = [...cellsMap.values()].sort((a, b) => {
       const siteA = a.meta?.site_id || '';
       const siteB = b.meta?.site_id || '';
       return siteA.localeCompare(siteB) || a.cellId.localeCompare(b.cellId);
@@ -310,35 +395,31 @@ export async function runAll({ workers = DEFAULT_WORKERS, config: configOverride
     const prevRun = await RunModel.findOne().sort({ createdAt: -1 }).lean();
     const benchByWorkers = {
       ...(prevRun?.benchByWorkers || {}),
-      [String(pipeline.workers)]: Math.round(pipeline.rowsPerSec),
+      ...(shouldApplyLate ? {} : { [String(benchInfo.workers)]: benchInfo.rowsPerSec }),
     };
 
     const runId = new mongoose.Types.ObjectId();
 
     const runPayload = {
       _id: runId,
-      A1: pipeline.cleanReadingCount,
-      A2: pipeline.totalBytes / cfg.GB_BYTES,
+      A1: cleanReadingCount,
+      A2: totalBytes / finalCfg.GB_BYTES,
       A3: incResult.a3,
-      A4: pipeline.prbMean,
+      A4: prbMean,
       A5: sleepResult.suspects.length,
-      totalBytes: pipeline.totalBytes,
+      totalBytes,
       totalIncidents: incResult.totalCount,
       plannedIncidents: incResult.plannedCount,
-      duplicates: pipeline.duplicatesDropped,
-      restarts: pipeline.restarts,
-      bench: {
-        workers: pipeline.workers,
-        rawRowsRead: pipeline.rawRowsRead,
-        elapsedMs: Number(pipeline.elapsedMs.toFixed(2)),
-        rowsPerSec: Math.round(pipeline.rowsPerSec),
-      },
+      duplicates: duplicatesDropped,
+      restarts,
+      bench: benchInfo,
       benchByWorkers,
-      config: cfg,
+      config: finalCfg,
+      changeRequest,
       createdAt: new Date(),
     };
 
-    const hourlyDocs = buildHourlyRows(orderedCells, runId, cfg.GB_BYTES);
+    const hourlyDocs = buildHourlyRows(orderedCells, runId, finalCfg.GB_BYTES);
     const incidentDocs = incResult.incidents.map((inc) => ({ ...inc, runId }));
     const suspectDocs = sleepResult.suspects.map((sup) => ({ ...sup, runId }));
     const { gridDoc, cellDocs, seriesDocs } = buildGridAndSeries(

@@ -3,3 +3,6 @@ data/
 node_modules/
 dist/
 .env
+server/output/state.json
+server/output/base_state.json
+server/output/*.bin
