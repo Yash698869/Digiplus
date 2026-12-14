@@ -5,6 +5,7 @@ import OverviewPage from './pages/OverviewPage.jsx';
 import IncidentsPage from './pages/IncidentsPage.jsx';
 import IncidentDetailPage from './pages/IncidentDetailPage.jsx';
 import NetworkMapPage from './pages/NetworkMapPage.jsx';
+import SleepingPage from './pages/SleepingPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 
 function PlaceholderPage({ title, description }) {
@@ -39,7 +40,7 @@ const router = createBrowserRouter([
       },
       {
         path: 'sleeping',
-        element: <PlaceholderPage title="Sleeping cells" description="Silent cell evidence." />,
+        element: <SleepingPage />,
       },
       {
         path: 'cells',
