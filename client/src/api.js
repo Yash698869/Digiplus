@@ -55,6 +55,10 @@ export function fetchMaintenance() {
   return requestJson('/api/maintenance');
 }
 
+export function fetchQuality() {
+  return requestJson('/api/quality');
+}
+
 export function triggerRun(workers) {
   return requestJson('/api/run', {
     method: 'POST',

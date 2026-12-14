@@ -712,6 +712,48 @@ async function main() {
         `rows_after=${rec.countGt}, rows_at_exact=${rec.countEq}, range=${new Date(rec.minTsMs).toISOString()} .. ${new Date(rec.maxTsMs).toISOString()}`,
     );
   }
+
+  const outDir = path.resolve(__dirname, '../output');
+  fs.mkdirSync(outDir, { recursive: true });
+  const auditJson = {
+    generatedAt: new Date().toISOString(),
+    totalRows: totalDataLines,
+    cleanRows: cleanReadingCount,
+    duplicates: dupKeyCount,
+    identicalDuplicates: dupIdenticalValues,
+    differingDuplicates: dupDifferentValues,
+    rawDecreases: counterMetrics[0].decreases,
+    postDedupRestarts: postDedupDlRestarts,
+    postDedupRestartCells: postDedupDlRestartCells,
+    maxLatenessMs,
+    maxLatenessLabel: `${Math.floor(maxLatenessMs / 3600000)}h ${Math.floor((maxLatenessMs % 3600000) / 60000)}m`,
+    lateRowCount,
+    lateGt2hCount,
+    availEq0,
+    availEq300,
+    availPartial: availBetween0And300,
+    missingIntervalsOwn: totalMissingInOwnSpan,
+    missingIntervalsGlobal: totalMissingInGlobalSpan,
+    emptyPrbCount: nullCounts.prb_util,
+    malformedLines,
+    unknownCellCount: unknownCells.size,
+    rowsAfterDecommissioned: totalAfterDecommGt,
+    vendorPrb: [...vendorStats.values()]
+      .sort((a, b) => a.vendor.localeCompare(b.vendor))
+      .map((vs) => ({
+        vendor: vs.vendor,
+        rows: vs.totalRows,
+        valid: vs.validCount,
+        empty: vs.emptyCount,
+        min: vs.min,
+        max: vs.max,
+        mean: vs.validCount > 0 ? Number((vs.sum / vs.validCount).toFixed(4)) : null,
+        unit: vs.max <= 1 ? 'ratio (0-1)' : 'percent (0-100)',
+      })),
+  };
+  const auditJsonPath = path.join(outDir, 'audit.json');
+  fs.writeFileSync(auditJsonPath, JSON.stringify(auditJson, null, 2));
+  console.log(`\nWrote audit summary to ${auditJsonPath}`);
 }
 
 main().catch((err) => {

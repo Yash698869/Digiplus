@@ -8,19 +8,8 @@ import NetworkMapPage from './pages/NetworkMapPage.jsx';
 import SleepingPage from './pages/SleepingPage.jsx';
 import CellsPage from './pages/CellsPage.jsx';
 import CellDetailPage from './pages/CellDetailPage.jsx';
+import PipelinePage from './pages/PipelinePage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
-
-function PlaceholderPage({ title, description }) {
-  return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">{title}</h1>
-        <p className="page-desc">{description}</p>
-      </div>
-      <div className="panel">Page loading in next step.</div>
-    </div>
-  );
-}
 
 const router = createBrowserRouter([
   {
@@ -54,7 +43,7 @@ const router = createBrowserRouter([
       },
       {
         path: 'pipeline',
-        element: <PlaceholderPage title="Pipeline and data quality" description="Audit and rules." />,
+        element: <PipelinePage />,
       },
       { path: '*', element: <NotFoundPage /> },
     ],

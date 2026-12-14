@@ -1,0 +1,56 @@
+{
+  "generatedAt": "2026-12-14T07:26:11.524Z",
+  "totalRows": 279284,
+  "cleanRows": 273813,
+  "duplicates": 5471,
+  "identicalDuplicates": 3275,
+  "differingDuplicates": 2196,
+  "rawDecreases": 2281,
+  "postDedupRestarts": 88,
+  "postDedupRestartCells": 88,
+  "maxLatenessMs": 6900000,
+  "maxLatenessLabel": "1h 55m",
+  "lateRowCount": 32452,
+  "lateGt2hCount": 0,
+  "availEq0": 455,
+  "availEq300": 277969,
+  "availPartial": 860,
+  "missingIntervalsOwn": 1943,
+  "missingIntervalsGlobal": 2667,
+  "emptyPrbCount": 1349,
+  "malformedLines": 0,
+  "unknownCellCount": 0,
+  "rowsAfterDecommissioned": 0,
+  "vendorPrb": [
+    {
+      "vendor": "ALPHA",
+      "rows": 120598,
+      "valid": 120029,
+      "empty": 569,
+      "min": 0,
+      "max": 99.5,
+      "mean": 41.9073,
+      "unit": "percent (0-100)"
+    },
+    {
+      "vendor": "BRAVO",
+      "rows": 103149,
+      "valid": 102639,
+      "empty": 510,
+      "min": 0,
+      "max": 99.5,
+      "mean": 42.2381,
+      "unit": "percent (0-100)"
+    },
+    {
+      "vendor": "CHARLIE",
+      "rows": 55537,
+      "valid": 55267,
+      "empty": 270,
+      "min": 0,
+      "max": 0.995,
+      "mean": 0.4195,
+      "unit": "ratio (0-1)"
+    }
+  ]
+}

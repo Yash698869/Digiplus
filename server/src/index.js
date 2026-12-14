@@ -77,6 +77,19 @@ app.get('/api/maintenance', async (_req, res, next) => {
   }
 });
 
+app.get('/api/quality', async (_req, res, next) => {
+  try {
+    const auditPath = path.resolve(__dirname, '../output/audit.json');
+    if (!fs.existsSync(auditPath)) {
+      return res.status(404).json({ error: 'Audit output not found. Run npm run audit first.' });
+    }
+    const raw = await fs.promises.readFile(auditPath, 'utf8');
+    res.json(JSON.parse(raw));
+  } catch (err) {
+    next(err);
+  }
+});
+
 app.get('/api/cells', async (_req, res, next) => {
   try {
     const rows = await getLatestCells();
