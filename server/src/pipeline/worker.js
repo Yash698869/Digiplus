@@ -44,6 +44,7 @@ function getOrCreateCell(cellId) {
     restarts: 0,
     duplicatesDropped: 0,
     status: new Uint8Array(TOTAL_SLOTS),
+    availSec: new Uint16Array(TOTAL_SLOTS),
     volume: new Float64Array(TOTAL_SLOTS),
     prb,
     rrcConn,
@@ -106,6 +107,7 @@ function flushCellUpTo(cell, cutoffMs) {
 
     // Availability status
     cell.status[entry.slot] = entry.availSec > DOWN_AVAIL_MAX_SEC ? CELL_STATUS.UP : CELL_STATUS.DOWN;
+    cell.availSec[entry.slot] = entry.availSec;
 
     // R7: PRB scaled by vendor, null/empty excluded from mean
     if (Number.isFinite(entry.prbScaled)) {
@@ -249,6 +251,7 @@ parentPort.on('message', (msg) => {
         restarts: cell.restarts,
         duplicatesDropped: cell.duplicatesDropped,
         status: cell.status,
+        availSec: cell.availSec,
         volume: cell.volume,
         prb: cell.prb,
         rrcConn: cell.rrcConn,
@@ -257,6 +260,7 @@ parentPort.on('message', (msg) => {
 
       transferList.push(
         cell.status.buffer,
+        cell.availSec.buffer,
         cell.volume.buffer,
         cell.prb.buffer,
         cell.rrcConn.buffer,

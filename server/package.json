@@ -10,7 +10,8 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "audit": "node scripts/audit.js",
-    "bench": "node scripts/bench.js"
+    "bench": "node scripts/bench.js",
+    "detect": "node scripts/detect.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

@@ -18,6 +18,7 @@
     "build": "npm run build -w client",
     "audit": "npm run audit -w server",
     "bench": "npm run bench -w server",
-    "compare": "node scripts/compare.js"
+    "compare": "node scripts/compare.js",
+    "detect": "npm run detect -w server"
   }
 }

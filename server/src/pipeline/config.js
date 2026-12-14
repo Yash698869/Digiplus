@@ -43,3 +43,23 @@ export const CELL_STATUS = Object.freeze({
 export const VALID_AVAIL_MIN = 0;
 export const VALID_AVAIL_MAX = 300;
 export const DOWN_AVAIL_MAX_SEC = 0;
+export const FULL_AVAIL_SEC = 300;
+
+// Incident detection rules (R4, R5, R6)
+export const INCIDENT_MIN_INTERVALS = 2;
+export const MERGE_TOUCHING = false;
+export const BOUNDARY_INCLUSIVE = true;
+export const IST_OFFSET_MIN = 330;
+
+// Sleeping cell detection rules
+export const SLOTS_PER_DAY = 288;
+export const BUSY_FRACTION = 0.5;
+export const SLEEP_RATIO = 0.05;
+export const SLEEP_MAX_RRC = 1;
+export const SLEEP_MAX_CALL_ATTEMPTS = 1;
+export const SLEEP_MIN_AVAIL_300_RATIO = 0.98;
+export const SLEEP_MAX_MISSING_PER_DAY = 15;
+export const SLEEP_MIN_BASELINE_VOL = 1000;
+export const SLEEP_MIN_RUN_INTERVALS = 12;
+export const SLEEP_MAX_DAY1_OVERLAP_FRAC = 0.25;
+export const SLEEPING_JSON_PATH = path.resolve(__dirname, '../../../sleeping.json');
