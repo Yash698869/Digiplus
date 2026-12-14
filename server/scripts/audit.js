@@ -158,6 +158,9 @@ async function main() {
   let availMax = -Infinity;
   let availBelow0 = 0;
   let availAbove300 = 0;
+  let availEq0 = 0;
+  let availEq300 = 0;
+  let availBetween0And300 = 0;
   const availOutOfRangeSamples = [];
   const availOutOfRangeValueCounts = new Map();
 
@@ -398,6 +401,9 @@ async function main() {
       if (a > availMax) availMax = a;
       if (a < 0) availBelow0 += 1;
       if (a > 300) availAbove300 += 1;
+      if (a === 0) availEq0 += 1;
+      else if (a === 300) availEq300 += 1;
+      else if (a > 0 && a < 300) availBetween0And300 += 1;
       if (a < 0 || a > 300) {
         availOutOfRangeValueCounts.set(a, (availOutOfRangeValueCounts.get(a) || 0) + 1);
         if (availOutOfRangeSamples.length < 10) {
@@ -449,6 +455,10 @@ async function main() {
   ];
 
   const globalSpanIntervals = Math.floor((globalMaxTsMs - globalMinTsMs) / INTERVAL_MS) + 1;
+  let cleanReadingCount = 0;
+  let postDedupDlRestarts = 0;
+  let postDedupDlRestartCells = 0;
+  const postDedupRestartSamples = [];
   let totalMissingInOwnSpan = 0;
   let totalMissingInGlobalSpan = 0;
   let cellsWithMissingOwnSpan = 0;
@@ -497,7 +507,7 @@ async function main() {
       }
     }
 
-    // Counter decreases in ts order
+    // Counter decreases in ts order (raw)
     for (const metric of counterMetrics) {
       let prevVal = null;
       let prevRow = null;
@@ -527,6 +537,39 @@ async function main() {
       }
       if (cellDec > 0) metric.cellsWithDecrease += 1;
     }
+
+    // Post-dedup dl_bytes_total restarts (keep highest ingest_seq per (cell_id, ts))
+    // obs is sorted by tsMs asc, ingest_seq asc, lineNo asc -> last item for each tsMs wins
+    let dedupPrevDl = null;
+    let dedupPrevRow = null;
+    let cellPostDedupRestarts = 0;
+    for (let i = 0; i < obs.length; i += 1) {
+      const isLastInTsGroup = i === obs.length - 1 || obs[i + 1][0] !== obs[i][0];
+      if (!isLastInTsGroup) continue;
+      cleanReadingCount += 1;
+      const row = obs[i];
+      const dl = row[2];
+      if (!Number.isFinite(dl)) continue;
+      if (dedupPrevDl !== null && dl < dedupPrevDl) {
+        postDedupDlRestarts += 1;
+        cellPostDedupRestarts += 1;
+        if (postDedupRestartSamples.length < 10) {
+          postDedupRestartSamples.push({
+            cell_id: cellId,
+            prevTs: new Date(dedupPrevRow[0]).toISOString(),
+            currTs: new Date(row[0]).toISOString(),
+            prevSeq: dedupPrevRow[1],
+            currSeq: row[1],
+            prevVal: dedupPrevDl,
+            currVal: dl,
+            delta: dl - dedupPrevDl,
+          });
+        }
+      }
+      dedupPrevDl = dl;
+      dedupPrevRow = row;
+    }
+    if (cellPostDedupRestarts > 0) postDedupDlRestartCells += 1;
 
     // Missing intervals
     const cellMinTs = obs[0][0];
@@ -615,6 +658,7 @@ async function main() {
   console.log('\n--- 4. avail_sec Range & Values Outside 0-300 ---');
   console.log(`avail_sec valid=${availValid}, empty=${availEmpty}, invalid=${availInvalid}`);
   console.log(`avail_sec min=${availMin}, max=${availMax}`);
+  console.log(`avail_sec distribution: ==0: ${availEq0}, ==300: ${availEq300}, strictly between (0,300): ${availBetween0And300}`);
   console.log(`Values < 0: ${availBelow0}, Values > 300: ${availAbove300}`);
   if (availOutOfRangeValueCounts.size > 0) {
     console.log('Distinct out-of-range values:', Object.fromEntries(availOutOfRangeValueCounts));
@@ -635,6 +679,13 @@ async function main() {
       `Counter decreases for ${m.name}: ${m.decreases} decreases across ${m.cellsWithDecrease} cells`,
     );
     if (m.samples.length > 0) console.log(`  Samples (${m.name}):`, m.samples.slice(0, 5));
+  }
+  console.log(
+    `Post-dedup dl_bytes_total restarts (highest ingest_seq per (cell_id, ts); clean rows=${cleanReadingCount}): ` +
+      `${postDedupDlRestarts} restarts across ${postDedupDlRestartCells} cells (vs ${counterMetrics[0].decreases} raw decreases)`,
+  );
+  if (postDedupRestartSamples.length > 0) {
+    console.log('  Samples (post-dedup dl_bytes_total restarts):', postDedupRestartSamples.slice(0, 5));
   }
 
   console.log('\n--- 6. Missing Intervals, Unknown cell_ids, Rows After decommissioned_at ---');

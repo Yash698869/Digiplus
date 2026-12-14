@@ -16,6 +16,7 @@
     "dev:client": "npm run dev -w client",
     "start": "npm run start -w server",
     "build": "npm run build -w client",
-    "audit": "npm run audit -w server"
+    "audit": "npm run audit -w server",
+    "bench": "npm run bench -w server"
   }
 }
