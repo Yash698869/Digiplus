@@ -1,0 +1,21 @@
+{
+  "name": "telecom-kpi-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "node -e \"import('node:child_process').then(({spawn})=>{const s=spawn('npm',['run','dev','-w','server'],{stdio:'inherit'});const c=spawn('npm',['run','dev','-w','client'],{stdio:'inherit'});process.on('SIGINT',()=>{s.kill();c.kill();process.exit();});})\"",
+    "dev:server": "npm run dev -w server",
+    "dev:client": "npm run dev -w client",
+    "start": "npm run start -w server",
+    "build": "npm run build -w client",
+    "audit": "npm run audit -w server"
+  }
+}
