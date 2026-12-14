@@ -6,6 +6,8 @@ import IncidentsPage from './pages/IncidentsPage.jsx';
 import IncidentDetailPage from './pages/IncidentDetailPage.jsx';
 import NetworkMapPage from './pages/NetworkMapPage.jsx';
 import SleepingPage from './pages/SleepingPage.jsx';
+import CellsPage from './pages/CellsPage.jsx';
+import CellDetailPage from './pages/CellDetailPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 
 function PlaceholderPage({ title, description }) {
@@ -44,11 +46,11 @@ const router = createBrowserRouter([
       },
       {
         path: 'cells',
-        element: <PlaceholderPage title="Cells" description="All 480 cells." />,
+        element: <CellsPage />,
       },
       {
         path: 'cells/:id',
-        element: <PlaceholderPage title="Cell detail" description="Cell series and status." />,
+        element: <CellDetailPage />,
       },
       {
         path: 'pipeline',
