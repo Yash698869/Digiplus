@@ -121,7 +121,14 @@ export async function applyLateIncremental({
 } = {}) {
   const cfg = getRuntimeConfig(configOverrides);
   const snapshot = await ensureBaseSnapshot(cfg);
-  const cellsCsvMeta = await loadCellsCsvMeta(cellsPath);
+  let cellsCsvMeta;
+  if (fs.existsSync(cellsPath)) {
+    cellsCsvMeta = await loadCellsCsvMeta(cellsPath);
+  } else {
+    cellsCsvMeta = new Map(
+      Object.entries(snapshot.cells).map(([cid, entry]) => [cid, entry.meta || { cell_id: cid }]),
+    );
+  }
 
   // Build initial cells Map from snapshot BEFORE applying late rows
   const cellsMap = buildCellsMapFromSnapshot(snapshot, cfg);

@@ -39,7 +39,7 @@ export function DataProvider({ children }) {
         fetchCells(),
         fetchGrid(),
         fetchSuspects(),
-        fetchMaintenance(),
+        fetchMaintenance().catch(() => []),
         fetchQuality().catch(() => null),
       ]);
     setSummary(sumRes);

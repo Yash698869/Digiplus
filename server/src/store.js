@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import mongoose from 'mongoose';
 import {
   CELL_STATUS,
@@ -6,6 +7,7 @@ import {
   EPOCH_START_MS,
   GRID_CODE,
   INTERVAL_MS,
+  KPI_CSV,
   SLOTS_PER_DAY,
   TOTAL_SLOTS,
   getRuntimeConfig,
@@ -14,6 +16,7 @@ import { runPipeline } from './pipeline/index.js';
 import {
   BASE_STATE_SNAPSHOT_PATH,
   CHANGE_REQUEST_PATH,
+  OUTPUT_DIR,
   STATE_SNAPSHOT_PATH,
   buildSnapshotFromPipeline,
   saveStateSnapshot,
@@ -142,6 +145,53 @@ const gridSchema = new Schema(
   { versionKey: false },
 );
 
+const maintenanceSchema = new Schema(
+  {
+    runId: { type: Schema.Types.ObjectId, required: true, index: true },
+    ticket: { type: String, required: true },
+    site_id: { type: String, required: true, index: true },
+    activity: { type: String, required: true },
+    start_ist: { type: String, required: true },
+    end_ist: { type: String, required: true },
+    startMs: { type: Number, required: true },
+    endMs: { type: Number, required: true },
+    startUtc: { type: String, required: true },
+    endUtc: { type: String, required: true },
+  },
+  { versionKey: false },
+);
+
+const qualitySchema = new Schema(
+  {
+    runId: { type: Schema.Types.ObjectId, required: true, index: true },
+    generatedAt: String,
+    totalRows: Number,
+    cleanRows: Number,
+    duplicates: Number,
+    identicalDuplicates: Number,
+    differingDuplicates: Number,
+    rawDecreases: Number,
+    postDedupRestarts: Number,
+    postDedupRestartCells: Number,
+    maxLatenessMs: Number,
+    maxLatenessLabel: String,
+    lateRowCount: Number,
+    lateGt2hCount: Number,
+    availEq0: Number,
+    availEq300: Number,
+    availPartial: Number,
+    missingIntervalsOwn: Number,
+    missingIntervalsGlobal: Number,
+    emptyPrbCount: Number,
+    malformedLines: Number,
+    unknownCellCount: Number,
+    rowsAfterDecommissioned: Number,
+    vendorPrb: [Schema.Types.Mixed],
+    lateAudit: { type: Schema.Types.Mixed, default: null },
+  },
+  { versionKey: false },
+);
+
 export const RunModel = mongoose.models.Run || mongoose.model('Run', runSchema, 'runs');
 export const HourlyModel = mongoose.models.Hourly || mongoose.model('Hourly', hourlySchema, 'hourly');
 export const IncidentModel =
@@ -152,6 +202,10 @@ export const CellModel = mongoose.models.Cell || mongoose.model('Cell', cellSche
 export const CellSeriesModel =
   mongoose.models.CellSeries || mongoose.model('CellSeries', cellSeriesSchema, 'cell_series');
 export const GridModel = mongoose.models.Grid || mongoose.model('Grid', gridSchema, 'grids');
+export const MaintenanceModel =
+  mongoose.models.Maintenance || mongoose.model('Maintenance', maintenanceSchema, 'maintenance_windows');
+export const QualityModel =
+  mongoose.models.Quality || mongoose.model('Quality', qualitySchema, 'quality');
 
 let activeRun = false;
 
@@ -297,6 +351,151 @@ function buildGridAndSeries(orderedCells, incidents, suspects, runId) {
   };
 }
 
+function buildQualityDoc(runId, orderedCells, { cleanReadingCount, duplicatesDropped, restarts, lateAudit }) {
+  const auditPath = path.join(OUTPUT_DIR, 'audit.json');
+  let baseAudit = null;
+  if (fs.existsSync(auditPath)) {
+    try {
+      baseAudit = JSON.parse(fs.readFileSync(auditPath, 'utf8'));
+    } catch {
+      baseAudit = null;
+    }
+  }
+
+  if (baseAudit) {
+    return {
+      ...baseAudit,
+      runId,
+      lateAudit: lateAudit || null,
+    };
+  }
+
+  // Fallback synthesized quality summary when audit.json isn't present
+  let availEq0 = 0;
+  let availEq300 = 0;
+  let availPartial = 0;
+  let emptyPrbCount = 0;
+  for (const c of orderedCells) {
+    for (let s = 0; s < TOTAL_SLOTS; s += 1) {
+      if (c.status[s] === CELL_STATUS.MISSING) continue;
+      if (c.availSec[s] === 0) availEq0 += 1;
+      else if (c.availSec[s] === 300) availEq300 += 1;
+      else availPartial += 1;
+      if (!Number.isFinite(c.prb[s])) emptyPrbCount += 1;
+    }
+  }
+
+  return {
+    runId,
+    generatedAt: new Date().toISOString(),
+    totalRows: cleanReadingCount + duplicatesDropped,
+    cleanRows: cleanReadingCount,
+    duplicates: duplicatesDropped,
+    postDedupRestarts: restarts,
+    availEq0,
+    availEq300,
+    availPartial,
+    emptyPrbCount,
+    vendorPrb: [],
+    lateAudit: lateAudit || null,
+  };
+}
+
+export async function persistRunResults({
+  cellsMap,
+  incResult,
+  sleepResult,
+  cleanReadingCount,
+  totalBytes,
+  prbMean,
+  duplicatesDropped,
+  restarts,
+  benchInfo,
+  finalCfg,
+  changeRequest,
+  lateAudit = null,
+  recordWorkerBench = true,
+}) {
+  const orderedCells = [...cellsMap.values()].sort((a, b) => {
+    const siteA = a.meta?.site_id || '';
+    const siteB = b.meta?.site_id || '';
+    return siteA.localeCompare(siteB) || a.cellId.localeCompare(b.cellId);
+  });
+
+  const prevRun = await RunModel.findOne().sort({ createdAt: -1 }).lean();
+  const benchByWorkers = {
+    ...(prevRun?.benchByWorkers || {}),
+    ...(recordWorkerBench ? { [String(benchInfo.workers)]: benchInfo.rowsPerSec } : {}),
+  };
+
+  const runId = new mongoose.Types.ObjectId();
+
+  const runPayload = {
+    _id: runId,
+    A1: cleanReadingCount,
+    A2: totalBytes / finalCfg.GB_BYTES,
+    A3: incResult.a3,
+    A4: prbMean,
+    A5: sleepResult.suspects.length,
+    totalBytes,
+    totalIncidents: incResult.totalCount,
+    plannedIncidents: incResult.plannedCount,
+    duplicates: duplicatesDropped,
+    restarts,
+    bench: benchInfo,
+    benchByWorkers,
+    config: finalCfg,
+    changeRequest,
+    createdAt: new Date(),
+  };
+
+  const hourlyDocs = buildHourlyRows(orderedCells, runId, finalCfg.GB_BYTES);
+  const incidentDocs = incResult.incidents.map((inc) => ({ ...inc, runId }));
+  const suspectDocs = sleepResult.suspects.map((sup) => ({ ...sup, runId }));
+  const maintenanceDocs = (incResult.maintenanceWindows || []).map((w) => ({ ...w, runId }));
+  const qualityDoc = buildQualityDoc(runId, orderedCells, {
+    cleanReadingCount,
+    duplicatesDropped,
+    restarts,
+    lateAudit,
+  });
+  const { gridDoc, cellDocs, seriesDocs } = buildGridAndSeries(
+    orderedCells,
+    incResult.incidents,
+    sleepResult.suspects,
+    runId,
+  );
+
+  await RunModel.create(runPayload);
+  await Promise.all([
+    HourlyModel.insertMany(hourlyDocs, { ordered: false }),
+    incidentDocs.length > 0 ? IncidentModel.insertMany(incidentDocs, { ordered: false }) : Promise.resolve(),
+    suspectDocs.length > 0 ? SuspectModel.insertMany(suspectDocs, { ordered: false }) : Promise.resolve(),
+    maintenanceDocs.length > 0
+      ? MaintenanceModel.insertMany(maintenanceDocs, { ordered: false })
+      : Promise.resolve(),
+    QualityModel.create(qualityDoc),
+    CellModel.insertMany(cellDocs, { ordered: false }),
+    CellSeriesModel.insertMany(seriesDocs, { ordered: false }),
+    GridModel.create(gridDoc),
+  ]);
+
+  // Remove older runs after the new run is committed
+  await Promise.all([
+    RunModel.deleteMany({ _id: { $ne: runId } }),
+    HourlyModel.deleteMany({ runId: { $ne: runId } }),
+    IncidentModel.deleteMany({ runId: { $ne: runId } }),
+    SuspectModel.deleteMany({ runId: { $ne: runId } }),
+    MaintenanceModel.deleteMany({ runId: { $ne: runId } }),
+    QualityModel.deleteMany({ runId: { $ne: runId } }),
+    CellModel.deleteMany({ runId: { $ne: runId } }),
+    CellSeriesModel.deleteMany({ runId: { $ne: runId } }),
+    GridModel.deleteMany({ runId: { $ne: runId } }),
+  ]);
+
+  return runPayload;
+}
+
 export async function runAll({
   workers = DEFAULT_WORKERS,
   config: configOverrides = {},
@@ -317,19 +516,17 @@ export async function runAll({
         : (process.env.APPLY_LATE === 'true' || fs.existsSync(CHANGE_REQUEST_PATH)) &&
           fs.existsSync(LATE_CSV);
 
-    let cellsMap;
-    let incResult;
-    let sleepResult;
-    let cleanReadingCount;
-    let totalBytes;
-    let prbMean;
-    let duplicatesDropped;
-    let restarts;
-    let benchInfo;
-    let finalCfg = cfg;
-    let changeRequest = { applied: false };
-
     if (shouldApplyLate) {
+      const hasBaseSnapshot =
+        fs.existsSync(BASE_STATE_SNAPSHOT_PATH) || fs.existsSync(STATE_SNAPSHOT_PATH);
+      if (!fs.existsSync(LATE_CSV) || (!hasBaseSnapshot && !fs.existsSync(KPI_CSV))) {
+        const err = new Error(
+          'Source CSV files (data/*.csv) are not present on this server; cannot re-run ingest from disk.',
+        );
+        err.statusCode = 400;
+        throw err;
+      }
+
       const startMs = performance.now();
       const lateRes = await applyLateIncremental({
         latePath: LATE_CSV,
@@ -337,120 +534,79 @@ export async function runAll({
         configOverrides: cfg,
       });
       const elapsedMs = performance.now() - startMs;
-      cellsMap = lateRes.cells;
-      incResult = lateRes.incResult;
-      sleepResult = lateRes.sleepResult;
-      cleanReadingCount = lateRes.totals.cleanReadingCount;
-      totalBytes = lateRes.totals.totalBytes;
-      prbMean = lateRes.prbMean;
-      duplicatesDropped = lateRes.totals.duplicatesDropped;
-      restarts = lateRes.totals.restarts;
-      finalCfg = lateRes.config;
-      benchInfo = {
-        workers,
-        rawRowsRead: lateRes.audit.rowCount,
-        elapsedMs: Number(elapsedMs.toFixed(2)),
-        rowsPerSec: elapsedMs > 0 ? Math.round((cleanReadingCount / elapsedMs) * 1000) : 0,
-      };
-      changeRequest = {
-        applied: true,
-        appliedAt: lateRes.appliedAt,
-        lateFile: lateRes.lateFile,
-        lateRows: lateRes.audit.rowCount,
-        dirtyCells: lateRes.audit.dirtyCellCount,
-        ruleMinIntervals: lateRes.ruleMinIntervals,
-        A6: lateRes.A6,
-        A7: lateRes.A7,
-        table: lateRes.table,
-        incidentDiffUnderRule3: lateRes.incidentDiffUnderRule3,
-      };
-    } else {
-      const pipeline = await runPipeline({ workers, config: cfg, includeReadings: true });
-      const snapshot = buildSnapshotFromPipeline(pipeline, { lateApplied: false });
-      saveStateSnapshot(snapshot, BASE_STATE_SNAPSHOT_PATH);
-      saveStateSnapshot(snapshot, STATE_SNAPSHOT_PATH);
 
-      incResult = await detectIncidents(pipeline.cells, { config: cfg });
-      sleepResult = await detectSleepingCells(pipeline.cells, incResult.incidents, { config: cfg });
-      cellsMap = pipeline.cells;
-      cleanReadingCount = pipeline.cleanReadingCount;
-      totalBytes = pipeline.totalBytes;
-      prbMean = pipeline.prbMean;
-      duplicatesDropped = pipeline.duplicatesDropped;
-      restarts = pipeline.restarts;
-      benchInfo = {
+      return await persistRunResults({
+        cellsMap: lateRes.cells,
+        incResult: lateRes.incResult,
+        sleepResult: lateRes.sleepResult,
+        cleanReadingCount: lateRes.totals.cleanReadingCount,
+        totalBytes: lateRes.totals.totalBytes,
+        prbMean: lateRes.prbMean,
+        duplicatesDropped: lateRes.totals.duplicatesDropped,
+        restarts: lateRes.totals.restarts,
+        benchInfo: {
+          workers,
+          rawRowsRead: lateRes.audit.rowCount,
+          elapsedMs: Number(elapsedMs.toFixed(2)),
+          rowsPerSec:
+            elapsedMs > 0 ? Math.round((lateRes.totals.cleanReadingCount / elapsedMs) * 1000) : 0,
+        },
+        finalCfg: lateRes.config,
+        changeRequest: {
+          applied: true,
+          appliedAt: lateRes.appliedAt,
+          lateFile: lateRes.lateFile,
+          lateRows: lateRes.audit.rowCount,
+          dirtyCells: lateRes.audit.dirtyCellCount,
+          ruleMinIntervals: lateRes.ruleMinIntervals,
+          A6: lateRes.A6,
+          A7: lateRes.A7,
+          table: lateRes.table,
+          incidentDiffUnderRule3: lateRes.incidentDiffUnderRule3,
+        },
+        lateAudit: lateRes.audit,
+        recordWorkerBench: false,
+      });
+    }
+
+    if (!fs.existsSync(KPI_CSV)) {
+      const err = new Error(
+        'Source CSV files (data/*.csv) are not present on this server; cannot re-run ingest from disk.',
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const pipeline = await runPipeline({ workers, config: cfg, includeReadings: true });
+    const snapshot = buildSnapshotFromPipeline(pipeline, { lateApplied: false });
+    saveStateSnapshot(snapshot, BASE_STATE_SNAPSHOT_PATH);
+    saveStateSnapshot(snapshot, STATE_SNAPSHOT_PATH);
+
+    const incResult = await detectIncidents(pipeline.cells, { config: cfg });
+    const sleepResult = await detectSleepingCells(pipeline.cells, incResult.incidents, {
+      config: cfg,
+    });
+
+    return await persistRunResults({
+      cellsMap: pipeline.cells,
+      incResult,
+      sleepResult,
+      cleanReadingCount: pipeline.cleanReadingCount,
+      totalBytes: pipeline.totalBytes,
+      prbMean: pipeline.prbMean,
+      duplicatesDropped: pipeline.duplicatesDropped,
+      restarts: pipeline.restarts,
+      benchInfo: {
         workers: pipeline.workers,
         rawRowsRead: pipeline.rawRowsRead,
         elapsedMs: Number(pipeline.elapsedMs.toFixed(2)),
         rowsPerSec: Math.round(pipeline.rowsPerSec),
-      };
-    }
-
-    const orderedCells = [...cellsMap.values()].sort((a, b) => {
-      const siteA = a.meta?.site_id || '';
-      const siteB = b.meta?.site_id || '';
-      return siteA.localeCompare(siteB) || a.cellId.localeCompare(b.cellId);
+      },
+      finalCfg: cfg,
+      changeRequest: { applied: false },
+      lateAudit: null,
+      recordWorkerBench: true,
     });
-
-    const prevRun = await RunModel.findOne().sort({ createdAt: -1 }).lean();
-    const benchByWorkers = {
-      ...(prevRun?.benchByWorkers || {}),
-      ...(shouldApplyLate ? {} : { [String(benchInfo.workers)]: benchInfo.rowsPerSec }),
-    };
-
-    const runId = new mongoose.Types.ObjectId();
-
-    const runPayload = {
-      _id: runId,
-      A1: cleanReadingCount,
-      A2: totalBytes / finalCfg.GB_BYTES,
-      A3: incResult.a3,
-      A4: prbMean,
-      A5: sleepResult.suspects.length,
-      totalBytes,
-      totalIncidents: incResult.totalCount,
-      plannedIncidents: incResult.plannedCount,
-      duplicates: duplicatesDropped,
-      restarts,
-      bench: benchInfo,
-      benchByWorkers,
-      config: finalCfg,
-      changeRequest,
-      createdAt: new Date(),
-    };
-
-    const hourlyDocs = buildHourlyRows(orderedCells, runId, finalCfg.GB_BYTES);
-    const incidentDocs = incResult.incidents.map((inc) => ({ ...inc, runId }));
-    const suspectDocs = sleepResult.suspects.map((sup) => ({ ...sup, runId }));
-    const { gridDoc, cellDocs, seriesDocs } = buildGridAndSeries(
-      orderedCells,
-      incResult.incidents,
-      sleepResult.suspects,
-      runId,
-    );
-
-    await RunModel.create(runPayload);
-    await Promise.all([
-      HourlyModel.insertMany(hourlyDocs, { ordered: false }),
-      incidentDocs.length > 0 ? IncidentModel.insertMany(incidentDocs, { ordered: false }) : Promise.resolve(),
-      suspectDocs.length > 0 ? SuspectModel.insertMany(suspectDocs, { ordered: false }) : Promise.resolve(),
-      CellModel.insertMany(cellDocs, { ordered: false }),
-      CellSeriesModel.insertMany(seriesDocs, { ordered: false }),
-      GridModel.create(gridDoc),
-    ]);
-
-    // Remove older runs after the new run is committed
-    await Promise.all([
-      RunModel.deleteMany({ _id: { $ne: runId } }),
-      HourlyModel.deleteMany({ runId: { $ne: runId } }),
-      IncidentModel.deleteMany({ runId: { $ne: runId } }),
-      SuspectModel.deleteMany({ runId: { $ne: runId } }),
-      CellModel.deleteMany({ runId: { $ne: runId } }),
-      CellSeriesModel.deleteMany({ runId: { $ne: runId } }),
-      GridModel.deleteMany({ runId: { $ne: runId } }),
-    ]);
-
-    return runPayload;
   } finally {
     activeRun = false;
   }
@@ -509,6 +665,20 @@ export async function getLatestGrid() {
   const run = await getLatestRun();
   if (!run) return null;
   return GridModel.findOne({ runId: run._id }).lean();
+}
+
+export async function getLatestMaintenance() {
+  const run = await getLatestRun();
+  if (!run) return null;
+  return MaintenanceModel.find({ runId: run._id }, { _id: 0, runId: 0 })
+    .sort({ startMs: 1, ticket: 1 })
+    .lean();
+}
+
+export async function getLatestQuality() {
+  const run = await getLatestRun();
+  if (!run) return null;
+  return QualityModel.findOne({ runId: run._id }, { _id: 0, runId: 0 }).lean();
 }
 
 function toNodeBuffer(val) {

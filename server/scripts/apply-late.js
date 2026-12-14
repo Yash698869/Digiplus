@@ -1,4 +1,18 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+import mongoose from 'mongoose';
 import { applyLateIncremental } from '../src/pipeline/late.js';
+import { persistRunResults } from '../src/store.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_ENV_PATH = path.resolve(__dirname, '../../.env');
+if (fs.existsSync(ROOT_ENV_PATH)) {
+  dotenv.config({ path: ROOT_ENV_PATH });
+}
+dotenv.config();
 
 function pad(val, width) {
   return String(val).padEnd(width);
@@ -56,6 +70,48 @@ async function main() {
 
   printIncidentDiff('Incident changes from late rows (under min_intervals=3: Rule=3 only -> Both)', incidentDiffUnderRule3);
   printIncidentDiff('Overall incident changes (Base min=2 -> Both min=3)', incidentDiffFromBase);
+
+  if (process.env.MONGO_URI) {
+    try {
+      await mongoose.connect(process.env.MONGO_URI);
+      await persistRunResults({
+        cellsMap: res.cells,
+        incResult: res.incResult,
+        sleepResult: res.sleepResult,
+        cleanReadingCount: res.totals.cleanReadingCount,
+        totalBytes: res.totals.totalBytes,
+        prbMean: res.prbMean,
+        duplicatesDropped: res.totals.duplicatesDropped,
+        restarts: res.totals.restarts,
+        benchInfo: {
+          workers: res.config.DEFAULT_WORKERS,
+          rawRowsRead: res.audit.rowCount,
+          elapsedMs: 0,
+          rowsPerSec: 0,
+        },
+        finalCfg: res.config,
+        changeRequest: {
+          applied: true,
+          appliedAt: res.appliedAt,
+          lateFile: res.lateFile,
+          lateRows: res.audit.rowCount,
+          dirtyCells: res.audit.dirtyCellCount,
+          ruleMinIntervals: res.ruleMinIntervals,
+          A6: res.A6,
+          A7: res.A7,
+          table: res.table,
+          incidentDiffUnderRule3: res.incidentDiffUnderRule3,
+        },
+        lateAudit: res.audit,
+        recordWorkerBench: false,
+      });
+      console.log('\nUpdated MongoDB (runs, maintenance_windows, quality, incidents, suspects, cells, grids).');
+    } catch (err) {
+      console.warn(`\nSkipped MongoDB sync (${err.message}).`);
+    } finally {
+      await mongoose.disconnect().catch(() => {});
+    }
+  }
 }
 
 main().catch((err) => {
