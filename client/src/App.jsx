@@ -2,6 +2,8 @@ import { RouterProvider, createBrowserRouter } from 'react-router-dom';
 import { DataProvider } from './context/DataContext.jsx';
 import AppShell from './components/AppShell.jsx';
 import OverviewPage from './pages/OverviewPage.jsx';
+import IncidentsPage from './pages/IncidentsPage.jsx';
+import IncidentDetailPage from './pages/IncidentDetailPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 
 function PlaceholderPage({ title, description }) {
@@ -24,11 +26,11 @@ const router = createBrowserRouter([
       { index: true, element: <OverviewPage /> },
       {
         path: 'incidents',
-        element: <PlaceholderPage title="Incidents" description="Site outage log." />,
+        element: <IncidentsPage />,
       },
       {
         path: 'incidents/:id',
-        element: <PlaceholderPage title="Incident detail" description="Outage timeline." />,
+        element: <IncidentDetailPage />,
       },
       {
         path: 'map',

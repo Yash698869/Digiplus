@@ -4,6 +4,7 @@ import {
   fetchGrid,
   fetchHourly,
   fetchIncidents,
+  fetchMaintenance,
   fetchSummary,
   fetchSuspects,
   triggerRun,
@@ -24,16 +25,18 @@ export function DataProvider({ children }) {
   const [cells, setCells] = useState([]);
   const [grid, setGrid] = useState(null);
   const [suspects, setSuspects] = useState([]);
+  const [maintenance, setMaintenance] = useState([]);
 
   const loadAll = useCallback(async () => {
     setError('');
-    const [sumRes, hrRes, incRes, cellsRes, gridRes, supRes] = await Promise.all([
+    const [sumRes, hrRes, incRes, cellsRes, gridRes, supRes, maintRes] = await Promise.all([
       fetchSummary(),
       fetchHourly(),
       fetchIncidents(),
       fetchCells(),
       fetchGrid(),
       fetchSuspects(),
+      fetchMaintenance(),
     ]);
     setSummary(sumRes);
     setHourly(hrRes);
@@ -41,6 +44,7 @@ export function DataProvider({ children }) {
     setCells(cellsRes);
     setGrid(gridRes);
     setSuspects(supRes);
+    setMaintenance(maintRes);
   }, []);
 
   useEffect(() => {
@@ -98,6 +102,7 @@ export function DataProvider({ children }) {
         cells,
         grid,
         suspects,
+        maintenance,
         rerun,
         retry,
       }}

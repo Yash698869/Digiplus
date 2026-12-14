@@ -6,6 +6,7 @@ import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
 import { DEFAULT_WORKERS } from './pipeline/config.js';
+import { loadMaintenanceWindows } from './detect/incidents.js';
 import {
   getLatestCellSeries,
   getLatestCells,
@@ -62,6 +63,15 @@ app.get('/api/incidents', async (req, res, next) => {
     const { status = '', q = '' } = req.query;
     const rows = await getLatestIncidents({ status, q });
     res.json(rows);
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get('/api/maintenance', async (_req, res, next) => {
+  try {
+    const windows = await loadMaintenanceWindows();
+    res.json(windows);
   } catch (err) {
     next(err);
   }
