@@ -11,6 +11,7 @@
     "client"
   ],
   "scripts": {
+    "setup": "npm install && npm run build",
     "dev": "node -e \"import('node:child_process').then(({spawn})=>{const s=spawn('npm',['run','dev','-w','server'],{stdio:'inherit'});const c=spawn('npm',['run','dev','-w','client'],{stdio:'inherit'});process.on('SIGINT',()=>{s.kill();c.kill();process.exit();});})\"",
     "dev:server": "npm run dev -w server",
     "dev:client": "npm run dev -w client",
