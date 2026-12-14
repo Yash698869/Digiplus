@@ -16,8 +16,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          react: ['react', 'react-dom'],
+          react: ['react', 'react-dom', 'react-router-dom'],
           chartjs: ['chart.js', 'react-chartjs-2'],
+          motion: ['framer-motion', 'gsap', 'lucide-react'],
         },
       },
     },
