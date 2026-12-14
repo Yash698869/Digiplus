@@ -63,3 +63,40 @@ export const SLEEP_MIN_BASELINE_VOL = 1000;
 export const SLEEP_MIN_RUN_INTERVALS = 12;
 export const SLEEP_MAX_DAY1_OVERLAP_FRAC = 0.25;
 export const SLEEPING_JSON_PATH = path.resolve(__dirname, '../../../sleeping.json');
+
+// Grid status encoding (480 x 576 Uint8Array)
+export const GRID_CODE = Object.freeze({
+  UP: 0,
+  DOWN: 1,
+  MISSING: 2,
+  DECOMMISSIONED: 3,
+  SLEEPING: 4,
+  PLANNED_DOWN: 5,
+});
+
+export function getConfigSnapshot() {
+  return {
+    WATERMARK_MIN,
+    INTERVAL_MIN,
+    TOTAL_SLOTS,
+    EPOCH_START_ISO,
+    DEFAULT_WORKERS,
+    BATCH_SIZE,
+    VENDOR_PRB_SCALE,
+    DOWN_AVAIL_MAX_SEC,
+    FULL_AVAIL_SEC,
+    INCIDENT_MIN_INTERVALS,
+    MERGE_TOUCHING,
+    BOUNDARY_INCLUSIVE,
+    IST_OFFSET_MIN,
+    BUSY_FRACTION,
+    SLEEP_RATIO,
+    SLEEP_MAX_RRC,
+    SLEEP_MAX_CALL_ATTEMPTS,
+    SLEEP_MIN_AVAIL_300_RATIO,
+    SLEEP_MAX_MISSING_PER_DAY,
+    SLEEP_MIN_BASELINE_VOL,
+    SLEEP_MIN_RUN_INTERVALS,
+    SLEEP_MAX_DAY1_OVERLAP_FRAC,
+  };
+}
