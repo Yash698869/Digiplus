@@ -4,6 +4,7 @@ import AppShell from './components/AppShell.jsx';
 import OverviewPage from './pages/OverviewPage.jsx';
 import IncidentsPage from './pages/IncidentsPage.jsx';
 import IncidentDetailPage from './pages/IncidentDetailPage.jsx';
+import NetworkMapPage from './pages/NetworkMapPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 
 function PlaceholderPage({ title, description }) {
@@ -34,7 +35,7 @@ const router = createBrowserRouter([
       },
       {
         path: 'map',
-        element: <PlaceholderPage title="Network map" description="480 by 576 cell grid." />,
+        element: <NetworkMapPage />,
       },
       {
         path: 'sleeping',
