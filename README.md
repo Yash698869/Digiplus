@@ -9,7 +9,7 @@ A streaming multi-worker pipeline and multi-page operations console in the MERN 
 ## 1. Prerequisites & Run Steps
 
 - **Node.js** `>= 20`
-- **Docker** (for local `mongo:7`, or set `MONGO_URI` in `.env` to any reachable MongoDB instance)
+- **Docker** (daemon running, for local `mongo:7`; or set `MONGO_URI` in `.env` to any reachable MongoDB instance)
 - **Python 3 + pandas** (only required to run the independent `tools/oracle.py` verification)
 
 From a fresh clone:
@@ -24,12 +24,14 @@ npm start
 
 Open `http://localhost:8080`.
 
-- **First start behavior**: If MongoDB contains no prior run, the server automatically runs `runAll({ workers: 4 })` on startup—streaming `kpi_5min.csv`, running incident and sleeping-cell detection, and bulk-writing results—before listening on port `8080` (completes in ~`5` seconds end-to-end including MongoDB connection and `insertMany` persistence; the in-memory pipeline + detection itself takes ~`84–150 ms`).
+- **First start behavior**: If MongoDB contains no prior run, the server automatically runs `runAll({ workers: 4 })` on startup—streaming `kpi_5min.csv`, running incident and sleeping-cell detection, and bulk-writing results—before listening on port `8080` (completes in ~`2` seconds against local Docker `mongo:7`, or ~`5` seconds against remote Atlas; the in-memory pipeline + detection itself takes ~`84–150 ms`).
 
 Additional scripts:
 - `npm run audit` — stream-audits `data/kpi_5min.csv` and writes `server/output/audit.json`
 - `npm run detect` — runs pipeline + incident + sleeping-cell detection and writes `sleeping.json`
 - `npm run bench` — benchmarks `1` worker vs `4` workers (`3` runs each, median `rows/sec`)
+- `npm run answers` — runs pipeline + detectors without UI/Mongo and prints `A1`–`A5` as JSON
+- `npm run diff-baseline` — compares current answers against `answers.baseline.json`
 - `python3 tools/oracle.py` — independent pandas oracle computing `A1`–`A5` and restarts
 - `node scripts/compare.js` — runs Node pipeline + detectors against `tools/oracle.py` and prints a `MATCH`/`MISMATCH` table
 
